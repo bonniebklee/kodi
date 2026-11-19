@@ -56,7 +56,7 @@ export function ShoppingSection({ look }: { look: GeneratedLook }) {
               {products.length > 1 && <PillButton variant="ghost" onClick={() => setAlternatives((s) => ({ ...s, [key]: !s[key] }))} className="h-9 w-auto px-0 text-xs underline underline-offset-4">{alternatives[key] ? "Hide alternatives" : "See alternatives"}</PillButton>}
             </>;
           })()}
-          {record && record.status !== "loading" && <p className="mt-2 text-[10px] text-muted-foreground">{record.usage.complete ? "Search usage" : "Reported usage (partial)"}: {record.usage.credits} Firecrawl credits ≈ {(record.usage.credits * 0.004).toFixed(3)} Lovable credits ({(record.usage.credits * 0.002).toFixed(3)} on Business)</p>}
+          {record && record.status !== "loading" && <p className="mt-2 text-[10px] text-muted-foreground">{record.usage.complete ? "Search usage" : "Reported usage (partial)"}: {record.usage.credits} Firecrawl credits</p>}
         </div>;
       })}
     </div>

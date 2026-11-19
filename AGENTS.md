@@ -1,7 +1,7 @@
 ## Setup
 
 - Repo: bonniebklee/kodi. Active branch `proto`; every push redeploys the static prototype to https://bonniebklee.github.io/kodi/ via `.github/workflows/proto-pages.yml`. Keep `proto` building. Do not force-push shared branches.
-- No Lovable: this project no longer uses Lovable (editor, AI gateway, connectors, Cloud). Do not add `@lovable.dev/*` usage or Lovable-hosted URLs.
+- No Lovable: this project no longer uses Lovable (editor, AI gateway, connectors, Cloud). Do not add `@lovable.dev/*` usage or Lovable-hosted URLs; the one exception is the existing `@lovable.dev/vite-tanstack-config` build preset in `vite.config.ts` (public npm package). Product docs and design-system rules are in `docs/`.
 - Secrets (API keys) live in the host's environment, never in the repo or in browser code. `.env` holds only public Supabase values.
 - Do not edit files whose header says they are automatically generated (e.g. `routeTree.gen.ts`).
 

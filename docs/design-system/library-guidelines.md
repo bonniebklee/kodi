@@ -11,7 +11,7 @@ The design system exports these components — import them from `@/design-system
 
 `BottomSheet`, `BottomTabBar`, `Button`, `Chip`, `EmptyState`, `LadderControl`, `Logo`, `PhotoCard`, `PrimaryButton`, `ProductRow`, `ProgressLine`, `ScaleBar`, `SecondaryButton`, `SectionLabel`, `Spinner`, `SwipeCard`, `TextField`, `TextLinkButton`, `TextLink`, `Toast`, `TopBar`
 
-Per-component details (import stanzas, props, variants, examples) live in `.lovable/rules/libraries/kodi-design-system-ac5f73/components.md` — on disk, not auto-loaded. Read that file or the component source when the name alone isn't enough.
+Per-component details (import stanzas, props, variants, examples) live in `docs/design-system/components.md` — on disk, not auto-loaded. Read that file or the component source when the name alone isn't enough.
 
 ## Theme Files
 
