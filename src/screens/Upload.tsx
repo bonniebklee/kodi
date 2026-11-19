@@ -92,14 +92,14 @@ export function Upload() {
             </div>
           </div>
           <p className="mt-7 text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">Recent uploads</p>
-          {/* Same 4-up grid the samples used, no captions; empty slots stay visible as dashed bubbles. */}
+          {/* Same 4-up grid the samples used, no captions; empty slots stay visible as filled bubbles. */}
           <div className="mt-3 grid grid-cols-4 gap-2">
             {Array.from({ length: RECENT_SLOTS }, (_, i) => recents[i]).map((r, i) => r ? (
               <button key={r.id} aria-label={r.productName} onClick={() => pick({ image: r.imageUrl, category: r.category, attributes: r.attributes ?? GENERIC_ATTRIBUTES[r.category], source: "sample", name: r.productName })} className="text-left">
                 <Photo src={r.imageUrl} alt={r.productName} className="aspect-square rounded-2xl shadow-soft" />
               </button>
             ) : (
-              <div key={`empty-${i}`} aria-hidden="true" className="aspect-square rounded-2xl border-2 border-dashed border-foreground/15 bg-card/40" />
+              <div key={`empty-${i}`} aria-hidden="true" className="aspect-square rounded-2xl bg-secondary" />
             ))}
           </div>
         </>
@@ -112,7 +112,7 @@ export function Upload() {
             <div className="animate-in fade-in duration-300">
               {uploadedItem.source === "upload" ? (
                 <div className="mt-5">
-                  <p className="text-sm font-medium">Style with?</p>
+                  <p className="text-sm font-medium">Which piece are we styling?</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {CATEGORIES.map((c) => <SelectChip key={c} active={uploadedItem.category === c} onClick={() => setCategory(c)}><span className="capitalize">{c}</span></SelectChip>)}
                   </div>
@@ -123,9 +123,9 @@ export function Upload() {
                 {OCCASIONS.map((o) => <SelectChip key={o.id} active={occasion === o.id} onClick={() => setOccasion(occasion === o.id ? null : o.id)}>{o.label}</SelectChip>)}
               </div>
               <label htmlFor="outfit-note" className="mt-6 block text-sm font-medium">Anything else? A place or a vibe.</label>
-              {/* Examples live in the field's ▼ menu (demo helper), plus "Type my own" to write freely. */}
+              {/* Tapping the field (or ▼) opens the examples menu (demo helper); typing closes it. "Type my own" focuses the field without reopening it. */}
               <div ref={vibeRef} className="relative mt-2">
-                <input ref={noteRef} id="outfit-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Gallery curator in the fall in Paris"
+                <input ref={noteRef} id="outfit-note" value={note} onClick={() => setVibeOpen(true)} onChange={(e) => { setNote(e.target.value); setVibeOpen(false); }} autoComplete="off" placeholder="Gallery curator in the fall in Paris"
                   className="h-10 w-full rounded-lg border border-border bg-card pl-3 pr-10 text-sm outline-none focus:border-foreground" />
                 <button type="button" aria-label="Show examples" aria-expanded={vibeOpen} onClick={() => setVibeOpen(!vibeOpen)}
                   className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[10px] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">▼</button>

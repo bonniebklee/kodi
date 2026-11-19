@@ -97,7 +97,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build:pages": "node pages/fetch-assets.mjs && vite build -c vite.pages.config.ts"
+    "build:pages": "vite build -c vite.pages.config.ts"
   },
   "sideEffects": false,
   "type": "module"

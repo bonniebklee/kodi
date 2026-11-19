@@ -46,13 +46,14 @@ describe("quiz state", () => {
     act(() => result.current.setStylePreference("menswear"));
     act(() => result.current.recordUpload("new-photo", "Blue shirt", "shirt"));
     expect(result.current.recentItems[0]?.imageUrl).toBe("new-photo");
-    expect(result.current.recentItems).toHaveLength(12); // 7 men's + 4 women's demo uploads + this one
-    act(() => result.current.deleteRecent("jason-chinos"));
+    expect(result.current.recentItems).toHaveLength(1); // starts empty; only this upload
+    act(() => result.current.deleteRecent(result.current.recentItems[0]?.id ?? ""));
+    expect(result.current.recentItems).toHaveLength(0);
     expect(result.current.savedOutfits).toHaveLength(6); // 3 men's + 3 women's examples
     act(() => result.current.deleteSavedOutfit("outfit-1"));
     expect(result.current.savedOutfits).toHaveLength(5);
     act(() => result.current.reset());
-    expect(result.current.recentItems).toHaveLength(11);
+    expect(result.current.recentItems).toHaveLength(0);
     expect(result.current.savedOutfits).toHaveLength(6);
   });
   it("saves a generated look to the front of Looks only once", () => {
@@ -108,7 +109,7 @@ describe("quiz state", () => {
     expect(mine.map((p) => p.image)).toEqual(["board-two", "board-one"]);
     expect(mine.every((p) => p.look?.items.length === 2 && p.ownedImage === "owned")).toBe(true);
     act(() => result.current.reset());
-    expect(result.current.posts.filter((p) => p.isUserPost).map((p) => p.id)).toEqual([]);
+    expect(result.current.posts.filter((p) => p.isUserPost).map((p) => p.id)).toEqual(["jason-heritage", "jason-leather"]);
   });
   it("carries the optional note to Results and counts every shop tap until reset", () => {
     const { result } = renderHook(() => usePairly(), { wrapper: PairlyProvider });
@@ -151,5 +152,40 @@ describe("quiz state", () => {
     expect(result.current.screen).toBe("welcome");
     expect(result.current.exploreLevel).toBe("low");
     expect(result.current.uploadedItem).toBeNull();
+  });
+  it("keeps Jason's two real-photo posts in Feed from the start, after reset and in every preset", () => {
+    const { result } = renderHook(() => usePairly(), { wrapper: PairlyProvider });
+    const jasonIds = ["jason-heritage", "jason-leather"];
+    expect(result.current.posts.filter((p) => p.isUserPost).map((p) => p.id)).toEqual(jasonIds);
+    const heritage = result.current.posts.find((p) => p.id === "jason-heritage");
+    expect(heritage?.votesUp).toBe(38);
+    expect(heritage?.votesDown).toBe(5);
+    expect(heritage?.feedback.map((f) => f.author)).toEqual(["@minjun", "@daniel.k", "@theo", "@sam_w"]);
+    const leather = result.current.posts.find((p) => p.id === "jason-leather");
+    expect(leather?.votesUp).toBe(45);
+    expect(leather?.feedback).toHaveLength(3);
+    act(() => result.current.reset());
+    expect(result.current.posts.filter((p) => p.isUserPost).map((p) => p.id)).toEqual(jasonIds);
+    for (const screen of ["welcome", "diagnosis", "reveal", "upload", "results", "feed", "feed-later", "saved", "set-a", "set-b"]) {
+      const preset = parsePresetParams(`?screen=${screen}`);
+      if (!preset) throw new Error(`Missing ${screen} preset`);
+      act(() => result.current.loadPreset(preset));
+      expect(result.current.posts.filter((p) => p.isUserPost).map((p) => p.id)).toEqual(jasonIds);
+    }
+    // Saving or posting one of Jason's looks never adds a second copy.
+    const setA = parsePresetParams("?screen=set-a");
+    if (!setA) throw new Error("Missing set-a preset");
+    act(() => result.current.loadPreset(setA));
+    const before = result.current.posts.length;
+    const look = result.current.generatedLooks?.[0];
+    if (!look) throw new Error("Missing set-a look");
+    act(() => { result.current.saveLook(look); });
+    expect(result.current.posts).toHaveLength(before);
+    const outfit = result.current.savedOutfits[0];
+    if (!outfit) throw new Error("Missing saved outfit");
+    act(() => { result.current.postSavedLook(outfit); });
+    expect(result.current.posts).toHaveLength(before);
+    expect(result.current.posts.filter((p) => p.id === "jason-heritage")).toHaveLength(1);
+    expect(result.current.highlightedPost).toBe("jason-heritage");
   });
 });
