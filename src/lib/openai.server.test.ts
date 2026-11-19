@@ -11,13 +11,13 @@ describe("openai.server", () => {
     expect(await responseText({ model: "m" }, transport as unknown as typeof fetch)).toBe('{"a":1}');
     const [url, init] = transport.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://api.openai.com/v1/responses");
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer sk-test");
+    expect((init.headers as Record<string, string>)["Authorization"]).toBe("Bearer sk-test");
   });
 
   it("posts every reference image as image[] plus the other fields", async () => {
     const transport = vi.fn(async () => json({ data: [{ b64_json: "AAA" }] }));
     const images = [new Blob(["g"], { type: "image/jpeg" }), new Blob(["a"], { type: "image/png" })];
-    const result = await editImage({ images, model: "img", n: 1, size: "768x1024" }, transport as unknown as typeof fetch);
+    const result = await editImage(images, { model: "img", n: 1, size: "768x1024" }, transport as unknown as typeof fetch);
     expect(result.data?.[0]?.b64_json).toBe("AAA");
     const form = (transport.mock.calls[0] as unknown as [string, RequestInit])[1].body as FormData;
     expect(form.getAll("image[]").map((f) => (f as File).name)).toEqual(["image-0.jpeg", "image-1.png"]);

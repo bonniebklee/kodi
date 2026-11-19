@@ -23,7 +23,7 @@ export async function responseText(body: object, transport: typeof fetch = fetch
 }
 
 /** POST /v1/images/edits with one or more reference images (multipart). */
-export async function editImage({ images, ...fields }: { images: Blob[] } & Record<string, string | number>, transport: typeof fetch = fetch): Promise<{ data?: { b64_json?: string; url?: string }[] }> {
+export async function editImage(images: Blob[], fields: Record<string, string | number>, transport: typeof fetch = fetch): Promise<{ data?: { b64_json?: string; url?: string }[] }> {
   const form = new FormData();
   images.forEach((image, i) => form.append("image[]", image, `image-${i}.${image.type.split("/")[1] || "png"}`));
   for (const [name, value] of Object.entries(fields)) form.append(name, String(value));
