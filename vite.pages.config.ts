@@ -1,4 +1,4 @@
-// Prototype-only static build for GitHub Pages. Lovable never uses this file.
+// Prototype-only static build for GitHub Pages (the full app uses vite.config.ts).
 // AI and shopping server functions are swapped for stubs (pages/stubs.ts): cached/demo results still work.
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
-const base = process.env.PAGES_BASE ?? "/pairly-notes/kodi/";
+const base = process.env.PAGES_BASE ?? "/kodi/";
 
 const clientRoot = {
   name: "pages-client-root",
