@@ -1,6 +1,6 @@
 import { MAX_CANDIDATES, productRetailer, rankMatch, shoppingQuery, type RealProduct, type ShoppingInput, type ShoppingResponse } from "./shopping";
 
-const GATEWAY = "https://connector-gateway.lovable.dev/firecrawl/v2";
+const FIRECRAWL = "https://api.firecrawl.dev/v2";
 type Document = { html?: string; rawHtml?: string; metadata?: Record<string, unknown> };
 type Reply = { success?: boolean; error?: string; creditsUsed?: number; data?: Document & { web?: { url: string; title?: string; description?: string }[] } };
 function clean(value: unknown): string {
@@ -51,17 +51,17 @@ export function parseProduct(input: ShoppingInput, url: string, doc: Document): 
   return { name, brand, retailer: retailer.name, image: imageUrl(structured?.["image"] || meta["og:image:secure_url"] || meta["og:image"] || meta["ogImage"]), price, currency, url: resolved, retrievedAt: new Date().toISOString(), role: input.role, ...ranked };
 }
 
-export async function discoverProducts(input: ShoppingInput, credentials: { key: string; connectionKey: string }, transport: typeof fetch = fetch): Promise<ShoppingResponse> {
+export async function discoverProducts(input: ShoppingInput, apiKey: string, transport: typeof fetch = fetch): Promise<ShoppingResponse> {
   const usage = { credits: 0, calls: 0, complete: true }, blocked: string[] = [];
   const retrievedAt = new Date().toISOString();
   const call = async (path: string, body: object): Promise<Reply> => {
     usage.calls++;
-    const response = await transport(`${GATEWAY}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${credentials.key}`, "X-Connection-Api-Key": credentials.connectionKey }, body: JSON.stringify(body), signal: AbortSignal.timeout(55000) });
+    const response = await transport(`${FIRECRAWL}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(55000) });
     if (!response.ok) {
       usage.complete = false;
       const error = await response.text();
       console.error(`Firecrawl [${response.status}]: ${error}`);
-      throw new Error(`Shopping service returned ${response.status}. ${response.status === 402 ? "Workspace usage credits could not cover this search." : response.status === 403 ? "Access or a workspace usage limit stopped this request." : "Please retry later."}`);
+      throw new Error(`Shopping service returned ${response.status}. ${response.status === 402 ? "Firecrawl credits ran out for this search." : response.status === 401 || response.status === 403 ? "Firecrawl rejected the API key (check FIRECRAWL_API_KEY)." : "Please retry later."}`);
     }
     const reply = await response.json() as Reply;
     const credits = reply.creditsUsed ?? (typeof reply.data?.metadata?.["creditsUsed"] === "number" ? reply.data.metadata["creditsUsed"] : undefined);

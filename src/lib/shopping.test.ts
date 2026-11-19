@@ -49,11 +49,11 @@ describe("shopping rules", () => {
   });
   it("returns no-match without demo substitution", async () => {
     const transport = vi.fn(async () => new Response(JSON.stringify({ success: true, creditsUsed: 2, data: { web: [] } }))) as unknown as typeof fetch;
-    const result = await discoverProducts(input, { key: "test", connectionKey: "test" }, transport);
+    const result = await discoverProducts(input, "test", transport);
     expect(result.status).toBe("no-match"); expect(result.products).toEqual([]); expect(result.usage.calls).toBe(2);
   });
   it("returns honest service error and usage without products", async () => {
-    const result = await discoverProducts(input, { key: "test", connectionKey: "test" }, async () => new Response("Credit limit reached", { status: 403 }));
+    const result = await discoverProducts(input, "test", async () => new Response("Credit limit reached", { status: 403 }));
     expect(result.status).toBe("error"); expect(result.products).toEqual([]); expect(result.error).toContain("403"); expect(result.usage.complete).toBe(false);
   });
   it("scrapes no more than three candidate pages and records actual usage", async () => {
@@ -61,7 +61,7 @@ describe("shopping rules", () => {
       const body = JSON.parse(String(init?.body));
       return new Response(JSON.stringify(body.query ? { success: true, creditsUsed: 2, data: { web: Array.from({ length: 6 }, (_, i) => ({ url: `${productUrl}-${i}` })) } } : { success: true, creditsUsed: 1, data: doc }));
     }) as unknown as typeof fetch;
-    const result = await discoverProducts(input, { key: "test", connectionKey: "test" }, transport);
+    const result = await discoverProducts(input, "test", transport);
     expect(result.products).toHaveLength(3); expect(result.usage).toEqual({ credits: 5, calls: 4, complete: true });
   });
 });
