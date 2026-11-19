@@ -38,7 +38,7 @@ jobs:
       - name: Build static prototype
         run: bun run build:pages
         env:
-          PAGES_BASE: /kodi_2/
+          PAGES_BASE: /kodi/
       - run: touch dist-pages/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
