@@ -1,0 +1,20 @@
+# Checks the full app (tests, types, SSR build) on every push; the Pages workflow only builds the static prototype.
+name: ci
+on:
+  push:
+    branches: [proto, main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install
+      - run: bun run test
+      - run: bunx tsc --noEmit
+      - run: bun run build
