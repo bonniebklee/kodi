@@ -18,3 +18,19 @@ jobs:
       - run: bun run test
       - run: bunx tsc --noEmit
       - run: bun run build
+      # Deploy the full app (AI + shopping) to Cloudflare Workers. Skipped until the
+      # CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID repo secrets exist.
+      - id: cf
+        run: echo "ready=${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}" >> "$GITHUB_OUTPUT"
+      - name: Deploy to Cloudflare Workers
+        if: github.event_name == 'push' && github.ref == 'refs/heads/proto' && steps.cf.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+        run: |
+          bunx wrangler deploy -c .output/server/wrangler.json --name kodi
+          # Push API keys as Worker secrets (only the ones that are set).
+          jq -n '{OPENAI_API_KEY: env.OPENAI_API_KEY, FIRECRAWL_API_KEY: env.FIRECRAWL_API_KEY} | with_entries(select(.value != ""))' \
+            | bunx wrangler secret bulk --name kodi
