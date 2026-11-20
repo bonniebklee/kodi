@@ -37,3 +37,7 @@ dist-ssr
 dist-pages
 package-lock.json
 # prototype site build output (proto branch only)
+
+# Local secrets
+.env
+.env.*
