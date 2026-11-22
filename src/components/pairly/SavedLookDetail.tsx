@@ -20,6 +20,7 @@ export function SavedLookDetail({ id }: { id?: string }) {
     navigate({ to: "/menu2-saved" });
   };
   return (
+    <>
     <PhoneFrame>
       <div className="px-6 pb-32 pt-12">
         <div className="flex items-center gap-3">
@@ -39,7 +40,8 @@ export function SavedLookDetail({ id }: { id?: string }) {
         )}
       </div>
       <BottomTabBar />
-      <DevJumper />
     </PhoneFrame>
+    <DevJumper />
+    </>
   );
 }
