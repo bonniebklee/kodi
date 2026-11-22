@@ -18,7 +18,7 @@ bun run test       # vitest
 
 ## Builds
 
-- `bun run build` — full app (SSR + server functions).
+- `bun run build` — full app (SSR + server functions). Vercel builds and deploys it from `proto` (https://kodi-mocha.vercel.app); set `OPENAI_API_KEY` and `FIRECRAWL_API_KEY` in Vercel → Settings → Environment Variables.
 - `bun run build:pages` — static prototype (`vite.pages.config.ts`). AI and shopping server functions are replaced by `pages/stubs.ts`, so only cached/demo results work. The `proto-pages` GitHub Action builds this from the `proto` branch and deploys it to GitHub Pages.
 
 ## Branches
