@@ -40,15 +40,15 @@ export function DevJumper() {
     navigate({ to: path });
     setOpen(false);
   };
-  const tab = "flex w-[var(--spacing-screen)] items-center justify-center rounded-r font-mono font-bold opacity-60 [writing-mode:vertical-rl] hover:opacity-100 md:h-auto md:w-auto md:rounded md:px-2 md:py-1 md:[writing-mode:horizontal-tb]";
+  const tab = "flex w-[var(--spacing-screen)] items-center justify-center rounded-r font-mono font-bold [writing-mode:vertical-rl] md:h-auto md:w-auto md:rounded md:px-2 md:py-1 md:[writing-mode:horizontal-tb]";
   // Docked in the page gutter so it never sits over screen content: narrow
   // vertical tabs on the left edge on phone, the top-left corner from tablet up.
   return (
     <div className="fixed left-0 top-1/2 z-[100] flex -translate-y-1/2 flex-col gap-1 text-xs md:left-2 md:top-2 md:translate-y-0 md:flex-row">
-      <button onClick={() => setOpen((o) => !o)} aria-label="DEV menu" aria-expanded={open} className={`${tab} h-touch bg-foreground/80 text-background`}>
+      <button onClick={() => setOpen((o) => !o)} aria-label="DEV menu" aria-expanded={open} className={`${tab} h-touch bg-foreground/80 text-background opacity-60 hover:opacity-100`}>
         DEV
       </button>
-      <button onClick={() => { reset(); setOpen(false); }} aria-label="Reset demo" className={`${tab} py-2 bg-destructive text-destructive-foreground`}>
+      <button onClick={() => { reset(); setOpen(false); }} aria-label="Reset demo" className={`${tab} py-2 bg-destructive text-white hover:bg-destructive/90`}>
         Reset demo
       </button>
       {open && (
