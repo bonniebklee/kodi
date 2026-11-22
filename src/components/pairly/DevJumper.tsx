@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "@tanstack/react-router";
 import { usePairly } from "@/store/PairlyContext";
-import { PRESETS, devButtonVisible, parsePresetParams } from "@/lib/devPresets";
+import { devButtonVisible, parsePresetParams } from "@/lib/devPresets";
 import { SAMPLES } from "@/data/samples";
 import { SCREEN_PATHS, type ScreenPath } from "@/lib/screenPaths";
 import { DEFAULT_CODE, STYLE_TYPES, type StyleTypeCode } from "@/data/styleTypes";
@@ -11,7 +11,7 @@ const KEY = "pairly.devHidden";
 export function DevJumper() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { loadPreset, shopClicks, stylePreference, setStylePreference } = usePairly();
+  const { loadPreset, reset, generatedLooks, styleType, shopClicks, stylePreference, setStylePreference } = usePairly();
   const [allTypes, setAllTypes] = useState(false);
   const [visible, setVisible] = useState(false);
   const [open, setOpen] = useState(false);
@@ -33,37 +33,29 @@ export function DevJumper() {
   }, []);
 
   if (!visible) return null;
-  // Docked in the page gutter so it never sits over screen content: a narrow
-  // vertical tab on the left edge on phone, the top-left corner from tablet up.
+  const jump = (path: ScreenPath) => {
+    const sample = SAMPLES[0];
+    // Generated looks is empty without a run; seed the static Set A demo looks (no AI call).
+    if (path === "/menu1-style-1" && !generatedLooks?.length && sample) loadPreset({ preset: "set-a", type: styleType ?? DEFAULT_CODE, sample });
+    navigate({ to: path });
+    setOpen(false);
+  };
+  const tab = "flex w-[var(--spacing-screen)] items-center justify-center rounded-r font-mono font-bold opacity-60 [writing-mode:vertical-rl] hover:opacity-100 md:h-auto md:w-auto md:rounded md:px-2 md:py-1 md:[writing-mode:horizontal-tb]";
+  // Docked in the page gutter so it never sits over screen content: narrow
+  // vertical tabs on the left edge on phone, the top-left corner from tablet up.
   return (
-    <div className="fixed left-0 top-1/2 z-[100] -translate-y-1/2 text-xs md:left-2 md:top-2 md:translate-y-0">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        aria-label="DEV menu"
-        aria-expanded={open}
-        className="flex h-touch w-[var(--spacing-screen)] items-center justify-center rounded-r bg-foreground/80 font-mono font-bold text-background opacity-60 [writing-mode:vertical-rl] hover:opacity-100 md:h-auto md:w-auto md:rounded md:px-2 md:py-1 md:[writing-mode:horizontal-tb]"
-      >
+    <div className="fixed left-0 top-1/2 z-[100] flex -translate-y-1/2 flex-col gap-1 text-xs md:left-2 md:top-2 md:translate-y-0 md:flex-row">
+      <button onClick={() => setOpen((o) => !o)} aria-label="DEV menu" aria-expanded={open} className={`${tab} h-touch bg-foreground/80 text-background`}>
         DEV
+      </button>
+      <button onClick={() => { reset(); setOpen(false); }} aria-label="Reset demo" className={`${tab} py-2 bg-destructive text-destructive-foreground`}>
+        Reset demo
       </button>
       {open && (
         <div className="absolute left-full top-1/2 ml-1 w-48 -translate-y-1/2 rounded-lg border border-border bg-background p-1 shadow-lg md:left-0 md:top-full md:ml-0 md:mt-1 md:translate-y-0">
-          {PRESETS.map((p) => (
-            <button
-              key={p.id}
-              className="block w-full rounded px-2 py-1.5 text-left hover:bg-muted"
-              onClick={() => {
-                const sample = SAMPLES[0];
-                if (sample) loadPreset({ preset: p.id, type: DEFAULT_CODE, sample });
-                setOpen(false);
-              }}
-            >
-              {p.label}
-            </button>
-          ))}
-          <hr className="my-1 border-border" />
           <p className="px-2 py-1 text-muted-foreground">Screen Jump</p>
           {(Object.entries(SCREEN_PATHS) as [ScreenPath, string][]).map(([path, label]) => (
-            <button key={path} className={`block w-full rounded px-2 py-1.5 text-left hover:bg-muted ${location.pathname === path ? "font-bold" : ""}`} onClick={() => { navigate({ to: path }); setOpen(false); }}>{label}</button>
+            <button key={path} className={`block w-full rounded px-2 py-1.5 text-left hover:bg-muted ${location.pathname === path ? "font-bold" : ""}`} onClick={() => jump(path)}>{label}</button>
           ))}
           <hr className="my-1 border-border" />
           {/* Every Style Passport (quiz result) for review: pick Men/Women, then a type. */}
