@@ -31,6 +31,30 @@ describe("shopping rules", () => {
     expect(rankMatch(input, "ivory cotton trousers", 80, "USD")).toBeNull();
     expect(rankMatch({ ...input, budget: { maximum: 50, currency: "USD" } }, "ivory shirt", 85, "USD")).toBeNull();
   });
+  it("requires a requested color and matches whole words only", () => {
+    const knit = { ...input, description: "relaxed ivory fine-gauge crewneck" };
+    expect(rankMatch(knit, "Relaxed Cloud 9 Terry Crewneck Sweatshirt navy multi", null, null)).toBeNull();
+    expect(rankMatch(knit, "Cream merino crewneck sweater", null, null)).not.toBeNull();
+    // "tailored" must not count as the color red, so a garnet shirt has no color requirement.
+    expect(rankMatch({ ...input, description: "tailored deep garnet satin shirt" }, "black satin shirt", null, null)).not.toBeNull();
+    expect(rankMatch({ ...input, description: "black boots" }, "black bootcut jeans", null, null)).toBeNull();
+  });
+  it("skips search results whose title shows the wrong color and scrapes the rest in parallel", async () => {
+    const item = "https://www.everlane.com/products/item-";
+    let open = 0, peak = 0;
+    const transport = vi.fn(async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      if (body.query) return new Response(JSON.stringify({ success: true, creditsUsed: 2, data: { web: [{ url: `${item}a`, title: "Navy poplin shirt" }, { url: `${item}b`, title: "Ivory poplin shirt" }, { url: `${item}c`, title: "Ecru poplin shirt" }] } }));
+      open++; peak = Math.max(peak, open); await new Promise((r) => setTimeout(r, 10)); open--;
+      return new Response(JSON.stringify({ success: true, creditsUsed: 1, data: doc }));
+    }) as unknown as typeof fetch;
+    const result = await discoverProducts(input, "test", transport);
+    const scraped = vi.mocked(transport).mock.calls.filter(([url]) => String(url).endsWith("/scrape")).map(([, init]) => JSON.parse(String(init?.body)).url);
+    expect(scraped).not.toContain(`${item}a`);
+    expect(scraped).toHaveLength(2);
+    expect(peak).toBe(2);
+    expect(result.products).toHaveLength(2);
+  });
   it("retains verified page fields together and never invents unknown prices", () => {
     expect(parseProduct(input, productUrl, doc)).toMatchObject({ name: "Women's Ivory Cotton Poplin Shirt", price: 85, currency: "USD", role: "Inner layer", url: productUrl, image: doc.metadata["og:image:secure_url"] });
     expect(parseProduct(input, productUrl, { metadata: { "og:type": "product", "og:title": "Ivory Shirt" } })?.price).toBeNull();

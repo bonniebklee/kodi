@@ -64,16 +64,20 @@ const groups = [
 const colors = [["ivory", "cream", "off-white", "ecru"], ["black"], ["white"], ["grey", "gray", "charcoal"], ["navy"], ["blue"], ["brown", "tan", "camel"], ["green"], ["red", "burgundy"], ["pink"]];
 const materials = ["cotton", "poplin", "wool", "cashmere", "linen", "leather", "suede", "silk", "denim"];
 const shapes = ["wide", "straight", "slim", "fitted", "relaxed", "pointed", "cropped", "pleated", "ribbed"];
+// Whole words (plural allowed) so "tailored" never reads as "red" or "bootcut" as "boot".
+const has = (text: string, word: string) => new RegExp(`\\b${word}s?\\b`).test(text);
 export function rankMatch(input: ShoppingInput, text: string, price: number | null, currency: string | null) {
   const wanted = input.description.toLowerCase(), actual = text.toLowerCase();
-  const category = groups.find((g) => g.some((w) => wanted.includes(w)));
-  if (!category || !category.some((w) => actual.includes(w))) return null;
+  const category = groups.find((g) => g.some((w) => has(wanted, w)));
+  if (!category || !category.some((w) => has(actual, w))) return null;
   if (input.preference === "menswear" && /\b(women'?s?|womenswear|ladies)\b/.test(actual)) return null;
   if (input.preference === "womenswear" && /\b(men'?s?|menswear)\b/.test(actual)) return null;
   let score = 10;
   const matched: string[] = ["category"];
-  const color = colors.find((g) => g.some((w) => wanted.includes(w)));
-  if (color?.some((w) => actual.includes(w))) { score += 6; matched.push("color"); }
+  // A requested color is required: a navy sweatshirt is not an ivory crewneck.
+  const color = colors.find((g) => g.some((w) => has(wanted, w)));
+  if (color && !color.some((w) => has(actual, w))) return null;
+  if (color) { score += 6; matched.push("color"); }
   for (const [words, weight, label] of [[materials, 3, "material"], [shapes, 4, "silhouette"]] as const) {
     const requested = words.filter((w) => wanted.includes(w));
     if (requested.some((w) => actual.includes(w))) { score += weight; matched.push(label); }

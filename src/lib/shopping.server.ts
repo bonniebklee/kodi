@@ -72,17 +72,20 @@ export async function discoverProducts(input: ShoppingInput, apiKey: string, tra
   try {
     const candidates = new Map<string, { url: string; title?: string; description?: string }>();
     const search = await call("search", { query: shoppingQuery(input), limit: MAX_CANDIDATES, ...(input.country ? { country: input.country.toLowerCase() } : {}) });
-    for (const candidate of search.data?.web ?? []) if (productRetailer(candidate.url) && candidates.size < MAX_CANDIDATES) candidates.set(candidate.url.split("?")[0] ?? candidate.url, candidate);
+    // Skip results whose title/description already show the wrong category or color, before paying to scrape them.
+    const add = (web: { url: string; title?: string; description?: string }[] | undefined) => { for (const candidate of web ?? []) if (productRetailer(candidate.url) && candidates.size < MAX_CANDIDATES && rankMatch(input, `${candidate.title ?? ""} ${candidate.description ?? ""} ${candidate.url}`, null, null)) candidates.set(candidate.url.split("?")[0] ?? candidate.url, candidate); };
+    add(search.data?.web);
     if (candidates.size < MAX_CANDIDATES) {
       // One narrower fallback, never a crawl; at most three product pages total.
       const fallback = await call("search", { query: `${input.preference === "menswear" ? "men" : "women"} ${input.description} ${input.budget ? `under ${input.budget.maximum} ${input.budget.currency}` : ""} ${input.country ?? ""} (site:nordstrom.com/s/ OR site:ssense.com product OR site:farfetch.com item OR site:everlane.com/products/ OR site:jcrew.com/p/ OR site:cos.com product) -inurl:buy -inurl:search -inurl:category -inurl:collections`, limit: MAX_CANDIDATES - candidates.size, ...(input.country ? { country: input.country.toLowerCase() } : {}) });
-      for (const candidate of fallback.data?.web ?? []) if (productRetailer(candidate.url) && candidates.size < MAX_CANDIDATES) candidates.set(candidate.url.split("?")[0] ?? candidate.url, candidate);
+      add(fallback.data?.web);
     }
     const products: RealProduct[] = [];
     let failed = false;
-    for (const candidate of [...candidates.values()].slice(0, MAX_CANDIDATES)) {
+    // Scrape candidates in parallel: total wait is the slowest page, not the sum.
+    await Promise.all([...candidates.values()].slice(0, MAX_CANDIDATES).map(async (candidate) => {
       const retailer = productRetailer(candidate.url);
-      if (!retailer) continue;
+      if (!retailer) return;
       try {
         const reply = await call("scrape", { url: candidate.url, formats: ["rawHtml"], onlyMainContent: false, timeout: 45000 });
         const product = reply.data ? parseProduct(input, candidate.url, reply.data) : null;
@@ -90,7 +93,7 @@ export async function discoverProducts(input: ShoppingInput, apiKey: string, tra
       } catch (error) {
         failed = true; blocked.push(`${retailer.name}: ${error instanceof Error ? error.message : "page unavailable"}`);
       }
-    }
+    }));
     products.sort((a, b) => b.score - a.score);
     console.info("Shopping usage", JSON.stringify({ role: input.role, ...usage, products: products.length, blocked }));
     return { status: products.length ? "success" : failed ? "error" : "no-match", products, usage, blocked, retrievedAt, ...(!products.length && failed ? { error: "Retailer pages couldn't be retrieved. Please retry later." } : {}) };
