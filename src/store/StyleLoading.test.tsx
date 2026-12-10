@@ -148,6 +148,14 @@ describe("Style loading", () => {
     await waitFor(() => expect(mocks.render).toHaveBeenCalledTimes(3));
     expect(result.current.generatedLooks?.[0]?.id).toBe("ai-0");
   });
+  it("prefetches store matches for the first-shown look while its images render", async () => {
+    const { result } = renderHook(() => usePairly(), { wrapper: PairlyProvider });
+    act(() => result.current.setStylePreference("menswear"));
+    act(() => result.current.setUploadedItem({ image: "garment", category: "coat", attributes: [], source: "upload" }));
+    act(() => result.current.findMatches());
+    await waitFor(() => expect(mocks.shopping).toHaveBeenCalled());
+    expect(mocks.shopping.mock.calls.map(([arg]) => arg.data.description).sort()).toEqual(["Loafers", "Trousers"]);
+  });
   it("shopping errors and no-match keep moodboards and bound retry to two attempts", async () => {
     const { result } = renderHook(() => usePairly(), { wrapper: PairlyProvider });
     act(() => result.current.setStylePreference("womenswear"));
@@ -156,6 +164,7 @@ describe("Style loading", () => {
     await waitFor(() => expect(result.current.generatedLooks?.[0]?.status).toBe("success"));
     const look = result.current.generatedLooks?.[0], item = look?.items[1];
     if (!look || !item) throw new Error("Missing look");
+    mocks.shopping.mockClear(); // drop the store prefetch started during generation
     mocks.shopping.mockResolvedValueOnce({ status: "error", error: "Service unavailable", products: [], usage: { credits: 0, calls: 1, complete: false }, blocked: [], retrievedAt: new Date().toISOString() });
     act(() => result.current.searchShopping(look, item));
     await waitFor(() => expect(Object.values(result.current.shopping ?? {})[0]?.status).toBe("error"));
@@ -175,6 +184,7 @@ describe("Style loading", () => {
     await waitFor(() => expect(result.current.generatedLooks?.[0]?.status).toBe("success"));
     const look = result.current.generatedLooks?.[0], item = look?.items[1];
     if (!look || !item) throw new Error("Missing look");
+    mocks.shopping.mockClear(); // drop the store prefetch started during generation
     mocks.shopping.mockResolvedValue({ status: "success", products: [{ name: "Real trousers" }], usage: { credits: 3, calls: 2, complete: true }, blocked: [], retrievedAt: new Date().toISOString() });
     act(() => { result.current.searchShopping(look, item); result.current.searchShopping(look, item); });
     await waitFor(() => expect(Object.values(result.current.shopping ?? {})[0]?.status).toBe("success"));
