@@ -54,7 +54,7 @@ export function initialShoppingItems(items: ConceptItem[]) {
 }
 /** Just color + garment type ("burgundy shirt"); full AI descriptions are too specific for retailer search. */
 export function searchTerms(input: ShoppingInput) {
-  const wanted = input.description.toLowerCase();
+  const wanted = words(input.description);
   const color = colors.flat().find((w) => has(wanted, w));
   const type = groups.flat().find((w) => has(wanted, w));
   return type ? [color, type].filter(Boolean).join(" ") : input.description;
@@ -73,10 +73,12 @@ const groups = [
 const colors = [["ivory", "cream", "off-white", "ecru"], ["black"], ["white"], ["grey", "gray", "charcoal"], ["navy"], ["blue"], ["brown", "tan", "camel"], ["green"], ["red", "burgundy", "wine", "maroon", "oxblood"], ["pink"]];
 const materials = ["cotton", "poplin", "wool", "cashmere", "linen", "leather", "suede", "silk", "denim"];
 const shapes = ["wide", "straight", "slim", "fitted", "relaxed", "pointed", "cropped", "pleated", "ribbed"];
-// Whole words (plural allowed; hyphens join words) so "tailored" is not "red", "bootcut" not "boot", "t-shirt" not "shirt".
-const has = (text: string, word: string) => new RegExp(`(?<![\\w-])${word}s?(?![\\w-])`).test(text);
+// Whole words (plural allowed) so "tailored" never reads as "red" or "bootcut" as "boot".
+const has = (text: string, word: string) => new RegExp(`\\b${word}s?\\b`).test(text);
+// "T-shirt" contains the word "shirt"; read it as "tee" so T-shirts never pass as shirts.
+const words = (text: string) => text.toLowerCase().replace(/\bt-?shirts?\b/g, "tee");
 export function rankMatch(input: ShoppingInput, text: string, price: number | null, currency: string | null) {
-  const wanted = input.description.toLowerCase(), actual = text.toLowerCase();
+  const wanted = words(input.description), actual = words(text);
   const category = groups.find((g) => g.some((w) => has(wanted, w)));
   if (!category || !category.some((w) => has(actual, w))) return null;
   if (input.preference === "menswear" && /\b(women'?s?|womenswear|ladies)\b/.test(actual)) return null;
