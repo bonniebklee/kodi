@@ -40,6 +40,11 @@ describe("shopping rules", () => {
     // "tailored" must not count as the color red, so a garnet shirt has no color requirement.
     expect(rankMatch({ ...input, description: "tailored deep garnet satin shirt" }, "black satin shirt", null, null)).not.toBeNull();
     expect(rankMatch({ ...input, description: "black boots" }, "black bootcut jeans", null, null)).toBeNull();
+    const shirt = { ...input, preference: "menswear" as const, description: "Fitted burgundy botanical-jacquard shirt" };
+    expect(rankMatch(shirt, "Men's '47 Burgundy Washington Commanders Super Rival T-Shirt", null, null)).toBeNull();
+    expect(rankMatch(shirt, "Burgundy jacquard button-up shirt", null, null)).not.toBeNull();
+    expect(rankMatch({ ...input, description: "white t-shirt" }, "Supima white t-shirt", null, null)).not.toBeNull();
+    expect(rankMatch({ ...input, description: "off-white poplin shirt" }, "off-white shirt", null, null)).not.toBeNull();
   });
   it("skips search results whose title shows the wrong color and scrapes the rest in parallel", async () => {
     const item = "https://www.everlane.com/products/item-";

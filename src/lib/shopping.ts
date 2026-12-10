@@ -73,8 +73,8 @@ const groups = [
 const colors = [["ivory", "cream", "off-white", "ecru"], ["black"], ["white"], ["grey", "gray", "charcoal"], ["navy"], ["blue"], ["brown", "tan", "camel"], ["green"], ["red", "burgundy", "wine", "maroon", "oxblood"], ["pink"]];
 const materials = ["cotton", "poplin", "wool", "cashmere", "linen", "leather", "suede", "silk", "denim"];
 const shapes = ["wide", "straight", "slim", "fitted", "relaxed", "pointed", "cropped", "pleated", "ribbed"];
-// Whole words (plural allowed) so "tailored" never reads as "red" or "bootcut" as "boot".
-const has = (text: string, word: string) => new RegExp(`\\b${word}s?\\b`).test(text);
+// Whole words (plural allowed; hyphens join words) so "tailored" is not "red", "bootcut" not "boot", "t-shirt" not "shirt".
+const has = (text: string, word: string) => new RegExp(`(?<![\\w-])${word}s?(?![\\w-])`).test(text);
 export function rankMatch(input: ShoppingInput, text: string, price: number | null, currency: string | null) {
   const wanted = input.description.toLowerCase(), actual = text.toLowerCase();
   const category = groups.find((g) => g.some((w) => has(wanted, w)));
