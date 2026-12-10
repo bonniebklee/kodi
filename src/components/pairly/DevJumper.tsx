@@ -4,14 +4,14 @@ import { usePairly } from "@/store/PairlyContext";
 import { devButtonVisible, parsePresetParams } from "@/lib/devPresets";
 import { SAMPLES } from "@/data/samples";
 import { SCREEN_PATHS, type ScreenPath } from "@/lib/screenPaths";
-import { DEFAULT_CODE, STYLE_TYPES, type StyleTypeCode } from "@/data/styleTypes";
+import { STYLE_TYPES, type StyleTypeCode } from "@/data/styleTypes";
 
 const KEY = "pairly.devHidden";
 
 export function DevJumper() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { loadPreset, reset, generatedLooks, styleType, shopClicks, stylePreference, setStylePreference } = usePairly();
+  const { loadPreset, reset, shopClicks, stylePreference, setStylePreference } = usePairly();
   const [allTypes, setAllTypes] = useState(false);
   const [visible, setVisible] = useState(false);
   const [open, setOpen] = useState(false);
@@ -34,9 +34,6 @@ export function DevJumper() {
 
   if (!visible) return null;
   const jump = (path: ScreenPath) => {
-    const sample = SAMPLES[0];
-    // Generated looks is empty without a run; seed the static Set A demo looks (no AI call).
-    if (path === "/menu1-style-1" && !generatedLooks?.length && sample) loadPreset({ preset: "set-a", type: styleType ?? DEFAULT_CODE, sample });
     navigate({ to: path });
     setOpen(false);
   };

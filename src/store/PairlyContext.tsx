@@ -1,5 +1,4 @@
 import type React from "react";
-import { isJasonSample, jasonPendingLooks, jasonClosetLook } from "@/data/jason";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { planStyle, renderStyleLook } from "@/lib/styleGeneration.functions";
@@ -13,16 +12,14 @@ import { CATALOG } from "@/data/catalog";
 import { DEFAULT_CODE } from "@/data/styleTypes";
 import { POSTS, type SocialPost } from "@/data/social";
 import { jasonPosts } from "@/data/jasonPosts";
-import { savedLook, feedbackPost, appendComment, bumpPost, revealSeededPost } from "@/lib/feedFlow";
+import { savedLook, feedbackPost, appendComment, bumpPost } from "@/lib/feedFlow";
 import type { PresetRequest } from "@/lib/devPresets";
 import { RECENT_ITEMS, SAVED_OUTFITS, type RecentItem, type SavedOutfit } from "@/data/saved";
 import { addRecent, removeRecent, removeOutfit } from "@/lib/saved";
 import { findShoppingProducts } from "@/lib/shopping.functions";
 import { MAX_ATTEMPTS, SHOPPING_TTL, shoppingKey, type ShoppingInput, type ShoppingRecord } from "@/lib/shopping";
-import { STYLE_PRESETS, stylePresetKey } from "@/data/stylePresets";
 import { originalImageIdentity, styleCacheKey, generationBody, bypassStyleCache, readStyleCache, writeStyleCache } from "@/lib/styleCache";
 import type { ConceptItem } from "@/data/moodboards";
-import { DEMO_SAMPLES, demoSetLooks, demoSetForImage } from "@/data/demoSets";
 
 export type StylePreference = "menswear" | "womenswear";
 export const PREFERENCE_KEY = "pairly.stylePreference";
@@ -190,7 +187,6 @@ export function PairlyProvider({ children }: { children: ReactNode }) {
     let token = runId.current;
     const item = state.uploadedItem;
     const preference = state.stylePreference;
-    const fromCloset = isJasonSample(item);
     const profile = styleProfile(state.styleType, state.axisScores, state.quizSkipped);
     const skipCache = force || bypassStyleCache(window.location.search);
     const requestContext = { preference, occasion: state.occasion ?? "", mood: state.note.slice(0, 600), body: generationBody(state.body) };
@@ -206,42 +202,23 @@ export function PairlyProvider({ children }: { children: ReactNode }) {
       const imageIdentity = await identityPromise;
       imageIdentities.current.set(identityKey, imageIdentity);
       if (runId.current !== token) return;
-      const fixedSet = skipCache ? undefined : demoSetForImage(imageIdentity);
-      if (fixedSet) {
-        const sample = DEMO_SAMPLES[fixedSet];
-        token = ++runId.current;
-        generation.current = null; cacheSession.current = null; existingRequest.current = null;
-        setState((s) => ({ ...s, planning: true, generationError: "", generatedLooks: [], selectedConcept: defaultConcept(s.exploreLevel) }));
-        if (runId.current !== token) return;
-        setState((s) => ({ ...s, uploadedItem: { ...item, category: sample.category, name: sample.name, attributes: sample.attributes }, generatedLooks: demoSetLooks(fixedSet), planning: false, generationError: "", selectedConcept: defaultConcept(s.exploreLevel) }));
-        return;
-      }
       const key = styleCacheKey({ imageIdentity, preference, ...profile, occasion: requestContext.occasion, mood: state.note.trim().slice(0, 600), body: requestContext.body, category: item.category, name: item.name ?? item.category });
       if (!skipCache && existingRequest.current === key && !state.generationError && state.generatedLooks?.length) return;
       existingRequest.current = key;
       selectionTouched.current = false;
       token = ++runId.current;
-      const showLoading = () => setState((s) => ({ ...s, selectedConcept: defaultConcept(state.exploreLevel), generatedLooks: fromCloset ? jasonPendingLooks(preference).map((look, index) => index === 0 ? look : { ...look, status: "loading" }) : [], planning: true, generationError: "", picks: generatePicks(CATALOG, item.category, item.name ?? item.category, profile.styleType, s.occasion) }));
+      const showLoading = () => setState((s) => ({ ...s, selectedConcept: defaultConcept(state.exploreLevel), generatedLooks: [], planning: true, generationError: "", picks: generatePicks(CATALOG, item.category, item.name ?? item.category, profile.styleType, s.occasion) }));
       const restore = (plan: StylePlan, successful: GeneratedLook[]) => {
         const planned = looksFromPlan(plan, item.name ?? item.category, item.image, preference);
         const looks: GeneratedLook[] = planned.map((look) => {
           const hit = successful.find((saved) => saved.tier === look.tier);
           return hit ? { ...hit, status: "success" as const, error: "", items: look.items } : { ...look, status: "failed" as const, error: "This look wasn't generated. Retry this look." };
         });
-        if (fromCloset) looks[0] = jasonClosetLook(preference);
         generation.current = { ...requestContext, reference: "", presentation: plan.presentation };
         cacheSession.current = { key, plan, looks };
         running.current = false;
         setState((s) => ({ ...s, generatedLooks: looks, planning: false, generationError: "", selectedConcept: defaultConcept(state.exploreLevel), picks: generatePicks(CATALOG, item.category, item.name ?? item.category, profile.styleType, s.occasion) }));
       };
-      const preset = skipCache ? undefined : STYLE_PRESETS[stylePresetKey(imageIdentity, preference, profile.styleType)];
-      if (preset) {
-        showLoading();
-        if (runId.current !== token) return;
-        const looks = looksFromPlan(preset.result.plan, item.name ?? item.category, item.image, preference).map((look, index) => ({ ...look, image: preset.images[index] ?? "", status: "success" as const }));
-        restore(preset.result.plan, looks);
-        return;
-      }
       const cached = skipCache ? null : await readStyleCache(key);
       if (runId.current !== token) return;
       if (cached) { restore(cached.plan, cached.looks); return; }
@@ -253,16 +230,15 @@ export function PairlyProvider({ children }: { children: ReactNode }) {
       const result = await planFn({ data: { ...request, ...profile, category: item.category, name: item.name ?? item.category } });
       if (runId.current !== token) return;
       if (!result.ok) throw new Error(result.error);
-      const planned = looksFromPlan(result.plan, item.name ?? item.category, item.image, preference);
-      const looks = fromCloset ? [jasonClosetLook(preference), ...planned.slice(1)] : planned;
+      const looks = looksFromPlan(result.plan, item.name ?? item.category, item.image, preference);
       generation.current = { ...request, presentation: result.plan.presentation };
       cacheSession.current = { key, plan: result.plan, looks: [...looks] };
       setState((s) => ({ ...s, generatedLooks: looks, planning: false }));
-      await Promise.all(looks.map((look, index) => fromCloset && index === 0 ? Promise.resolve() : renderLook(index, look, token)));
+      await Promise.all(looks.map((look, index) => renderLook(index, look, token)));
       running.current = false;
       await persistSession(token);
     } catch (error) {
-      if (runId.current === token) setState((s) => ({ ...s, planning: false, generatedLooks: fromCloset ? (s.generatedLooks ?? []).map((look, index) => index === 0 ? look : { ...look, status: "failed", error: "Couldn’t prepare this new look. Try generation again." }) : s.generatedLooks ?? [], generationError: error instanceof Error ? error.message : "Couldn't prepare your styling directions." }));
+      if (runId.current === token) setState((s) => ({ ...s, planning: false, generatedLooks: s.generatedLooks ?? [], generationError: error instanceof Error ? error.message : "Couldn't prepare your styling directions." }));
     } finally { if (runSequence.current === sequence) running.current = false; }
   };
   const value = useMemo<PairlyCtx>(() => ({
@@ -320,7 +296,7 @@ export function PairlyProvider({ children }: { children: ReactNode }) {
       setState((s) => ({ ...s, stylePreference, generatedLooks: [], planning: false, generationError: "", selectedConcept: 0 }));
     },
     reset: () => { runId.current++; existingRequest.current = null; try { localStorage.removeItem(PREFERENCE_KEY); localStorage.removeItem(FEED_HINT_KEY); } catch { /* storage unavailable */ } setState({ ...initial, preferenceLoaded: true }); },
-    setUploadedItem: (uploadedItem) => { if (state.uploadedItem?.image !== uploadedItem?.image) { runId.current++; existingRequest.current = null; } setState((s) => ({ ...s, uploadedItem, selectedConcept: s.uploadedItem?.image === uploadedItem?.image ? s.selectedConcept : 0, generatedLooks: s.uploadedItem?.image === uploadedItem?.image ? s.generatedLooks ?? [] : uploadedItem && isJasonSample(uploadedItem) && s.stylePreference ? jasonPendingLooks(s.stylePreference) : [], planning: s.uploadedItem?.image === uploadedItem?.image ? s.planning ?? false : false, generationError: "" })); },
+    setUploadedItem: (uploadedItem) => { if (state.uploadedItem?.image !== uploadedItem?.image) { runId.current++; existingRequest.current = null; } setState((s) => ({ ...s, uploadedItem, selectedConcept: s.uploadedItem?.image === uploadedItem?.image ? s.selectedConcept : 0, generatedLooks: s.uploadedItem?.image === uploadedItem?.image ? s.generatedLooks ?? [] : [], planning: s.uploadedItem?.image === uploadedItem?.image ? s.planning ?? false : false, generationError: "" })); },
     setOccasion: (occasion) => setState((s) => ({ ...s, occasion })),
     setNote: (note) => setState((s) => ({ ...s, note })),
     setSelectedConcept: (selectedConcept) => { selectionTouched.current = true; setState((s) => ({ ...s, selectedConcept })); },
@@ -332,7 +308,7 @@ export function PairlyProvider({ children }: { children: ReactNode }) {
       const entry = savedLook(look);
       if (!entry) return false;
       if (state.savedOutfits.some((outfit) => outfit.id === entry.id)) return false;
-      setState((s) => (s.savedOutfits.some((outfit) => outfit.id === entry.id) ? s : { ...s, savedOutfits: [entry, ...s.savedOutfits], posts: revealSeededPost(s.posts, look, s.styleType ?? undefined) }));
+      setState((s) => (s.savedOutfits.some((outfit) => outfit.id === entry.id) ? s : { ...s, savedOutfits: [entry, ...s.savedOutfits] }));
       return true;
     },
     setBody: (body) => setState((s) => ({ ...s, body })),
@@ -362,10 +338,6 @@ export function PairlyProvider({ children }: { children: ReactNode }) {
     }),
     loadPreset: ({ preset, type, sample }) => {
       runId.current++; existingRequest.current = null; generation.current = null; cacheSession.current = null;
-      if (preset === "set-a" || preset === "set-b") {
-        const demo = DEMO_SAMPLES[preset];
-        return setState((s) => ({ ...initial, posts: [...jasonPosts(type), ...POSTS], preferenceLoaded: true, stylePreference: "menswear", feedHintDismissed: s.feedHintDismissed, styleType: type, uploadedItem: { ...demo, source: "sample", sampleId: demo.id }, generatedLooks: demoSetLooks(preset), screen: "results", activeTab: "style" }));
-      }
       const item: UploadedItem = { image: sample.image, category: sample.category, attributes: sample.attributes, source: "sample", name: sample.name };
       // Functional update keeps a preference restored from storage in the same tick.
       const base = (s: PairlyState): PairlyState => ({ ...initial, posts: [...jasonPosts(type), ...POSTS], stylePreference: s.stylePreference, preferenceLoaded: s.preferenceLoaded, feedHintDismissed: s.feedHintDismissed, styleType: preset === "welcome" || preset === "diagnosis" ? null : type });

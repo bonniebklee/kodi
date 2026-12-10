@@ -1,17 +1,12 @@
-import { JASON_FITS } from "@/data/jason";
 import type { SavedOutfit } from "@/data/saved";
 import type { SocialPost, Feedback } from "@/data/social";
 import type { GeneratedLook } from "./styleGeneration";
-import { jasonPosts } from "@/data/jasonPosts";
-import type { StyleTypeCode } from "@/data/styleTypes";
 
 export function savedLook(look: GeneratedLook): SavedOutfit | null {
   if (look.status !== "success" || !look.image) return null;
-  const realImage = look.id === "jason-closet" || look.id === "set-a-0" ? JASON_FITS[0]?.image : look.id === "set-b-0" ? JASON_FITS[5]?.image : undefined;
   return {
     id: `${look.id}:${look.image.length}`, imageUrl: look.image, lookName: look.name, explanation: look.explanation,
     ownedName: look.items.find((item) => item.owned)?.name ?? "Your piece", products: look.items,
-    ...(realImage ? { feedbackImage: realImage } : {}),
   };
 }
 
@@ -56,17 +51,4 @@ export function bumpPost(posts: SocialPost[], id: string, step: number): SocialP
     }
     return next;
   });
-}
-
-/** Demo "time skip": Jason's real-photo post appears in Feed only once a look from that piece's set is saved. */
-export function seededPostFor(look: GeneratedLook): "jason-heritage" | "jason-leather" | undefined {
-  if (look.demoSet === "set-a" || look.id === "jason-closet") return "jason-heritage";
-  if (look.demoSet === "set-b") return "jason-leather";
-  return undefined;
-}
-export function revealSeededPost(posts: SocialPost[], look: GeneratedLook, styleType?: StyleTypeCode): SocialPost[] {
-  const id = seededPostFor(look);
-  if (!id || posts.some((post) => post.id === id)) return posts;
-  const seeded = jasonPosts(styleType).find((post) => post.id === id);
-  return seeded ? [seeded, ...posts] : posts;
 }

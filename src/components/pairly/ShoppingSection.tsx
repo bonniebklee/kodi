@@ -26,7 +26,7 @@ function Product({ product }: { product: RealProduct }) {
 export function ShoppingSection({ look }: { look: GeneratedLook }) {
   const { shopping, searchShopping, budget, budgetKnown } = usePairly();
   const [alternatives, setAlternatives] = useState<Record<string, boolean>>({});
-  const known = budgetKnown && !look.demoSet;
+  const known = budgetKnown;
   const budgetParam = shoppingBudget(budget, known);
   const inRange = (p: RealProduct) => priceInBudget(p.price, p.currency, budget, known);
   const initial = initialShoppingItems(look.items);

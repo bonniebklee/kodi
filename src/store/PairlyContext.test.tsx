@@ -15,20 +15,6 @@ describe("quiz state", () => {
     expect(result.current.budgetKnown).toBe(true);
     expect(result.current.budget).toEqual({ min: 50, max: 100 });
   });
-  it("both Set shortcuts bypass budget and budget changes preserve fixed images and pieces", () => {
-    const { result } = renderHook(() => usePairly(), { wrapper: PairlyProvider });
-    for (const set of ["set-a", "set-b"]) {
-      const preset = parsePresetParams(`?screen=${set}`);
-      if (!preset) throw new Error("Missing Set preset");
-      act(() => result.current.loadPreset(preset));
-      expect(result.current.screen).toBe("results");
-      expect(result.current.generatedLooks?.map((look) => look.tier)).toEqual(["safe", "step", "bold"]);
-      expect(result.current.generatedLooks?.every((look) => look.status === "success" && look.demoSet === set)).toBe(true);
-      const looks = result.current.generatedLooks;
-      act(() => result.current.setBudget({ min: 0, max: 49.99 }));
-      expect(result.current.generatedLooks).toEqual(looks);
-    }
-  });
   it("shows the Feed hint once until demo reset, including across tab changes", () => {
     const { result } = renderHook(() => usePairly(), { wrapper: PairlyProvider });
     act(() => result.current.setStylePreference("menswear"));
@@ -166,26 +152,11 @@ describe("quiz state", () => {
     expect(leather?.feedback).toHaveLength(3);
     act(() => result.current.reset());
     expect(result.current.posts.filter((p) => p.isUserPost).map((p) => p.id)).toEqual(jasonIds);
-    for (const screen of ["welcome", "diagnosis", "reveal", "upload", "results", "feed", "feed-later", "saved", "set-a", "set-b"]) {
+    for (const screen of ["welcome", "diagnosis", "reveal", "upload", "results", "feed", "feed-later", "saved"]) {
       const preset = parsePresetParams(`?screen=${screen}`);
       if (!preset) throw new Error(`Missing ${screen} preset`);
       act(() => result.current.loadPreset(preset));
       expect(result.current.posts.filter((p) => p.isUserPost).map((p) => p.id)).toEqual(jasonIds);
     }
-    // Saving or posting one of Jason's looks never adds a second copy.
-    const setA = parsePresetParams("?screen=set-a");
-    if (!setA) throw new Error("Missing set-a preset");
-    act(() => result.current.loadPreset(setA));
-    const before = result.current.posts.length;
-    const look = result.current.generatedLooks?.[0];
-    if (!look) throw new Error("Missing set-a look");
-    act(() => { result.current.saveLook(look); });
-    expect(result.current.posts).toHaveLength(before);
-    const outfit = result.current.savedOutfits[0];
-    if (!outfit) throw new Error("Missing saved outfit");
-    act(() => { result.current.postSavedLook(outfit); });
-    expect(result.current.posts).toHaveLength(before);
-    expect(result.current.posts.filter((p) => p.id === "jason-heritage")).toHaveLength(1);
-    expect(result.current.highlightedPost).toBe("jason-heritage");
   });
 });
