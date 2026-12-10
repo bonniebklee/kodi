@@ -56,7 +56,7 @@ export function initialShoppingItems(items: ConceptItem[]) {
 export function searchTerms(input: ShoppingInput) {
   const wanted = words(input.description);
   const color = colors.flat().find((w) => has(wanted, w));
-  const type = groups.flat().find((w) => has(wanted, w));
+  const type = typeWord(wanted);
   return type ? [color, type].filter(Boolean).join(" ") : input.description;
 }
 export function shoppingQuery(input: ShoppingInput) {
@@ -77,14 +77,23 @@ const shapes = ["wide", "straight", "slim", "fitted", "relaxed", "pointed", "cro
 const has = (text: string, word: string) => new RegExp(`\\b${word}s?\\b`).test(text);
 // "T-shirt" contains the word "shirt"; read it as "tee" so T-shirts never pass as shirts.
 const words = (text: string) => text.toLowerCase().replace(/\bt-?shirts?\b/g, "tee");
+// The garment type is the last type word in a description ("crewneck sweater" → "sweater").
+function typeWord(text: string): string | undefined {
+  let best: string | undefined, at = -1;
+  for (const w of groups.flat()) for (const m of text.matchAll(new RegExp(`\\b${w}s?\\b`, "g"))) if ((m.index ?? -1) > at) { at = m.index ?? -1; best = w; }
+  return best;
+}
 export function rankMatch(input: ShoppingInput, text: string, price: number | null, currency: string | null) {
   const wanted = words(input.description), actual = words(text);
-  const category = groups.find((g) => g.some((w) => has(wanted, w)));
-  if (!category || !category.some((w) => has(actual, w))) return null;
+  const type = typeWord(wanted);
+  const category = type ? groups.find((g) => g.includes(type)) : undefined;
+  if (!type || !category || !category.some((w) => has(actual, w))) return null;
   if (input.preference === "menswear" && /\b(women'?s?|womenswear|ladies)\b/.test(actual)) return null;
   if (input.preference === "womenswear" && /\b(men'?s?|menswear)\b/.test(actual)) return null;
-  let score = 10;
-  const matched: string[] = ["category"];
+  // The exact type word ranks first ("sweater"); a related word ("crewneck" on a sweatshirt) ranks lower.
+  const exact = has(actual, type);
+  let score = exact ? 18 : 10;
+  const matched: string[] = [exact ? "type" : "category"];
   // A requested color is required: a navy sweatshirt is not an ivory crewneck.
   const color = colors.find((g) => g.some((w) => has(wanted, w)));
   if (color && !color.some((w) => has(actual, w))) return null;

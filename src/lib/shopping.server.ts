@@ -70,10 +70,15 @@ export async function discoverProducts(input: ShoppingInput, apiKey: string, tra
     return reply;
   };
   try {
-    const candidates = new Map<string, { url: string; title?: string; description?: string }>();
+    const candidates = new Map<string, { url: string; title?: string; description?: string; score: number }>();
     const search = await call("search", { query: shoppingQuery(input), limit: SEARCH_LIMIT, ...(input.country ? { country: input.country.toLowerCase() } : {}) });
     // Skip results whose title/description already show the wrong category or color, before paying to scrape them.
-    const add = (web: { url: string; title?: string; description?: string }[] | undefined) => { for (const candidate of web ?? []) if (productRetailer(candidate.url) && candidates.size < MAX_CANDIDATES && rankMatch(input, `${candidate.title ?? ""} ${candidate.description ?? ""} ${candidate.url}`, null, null)) candidates.set(candidate.url.split("?")[0] ?? candidate.url, candidate); };
+    const add = (web: { url: string; title?: string; description?: string }[] | undefined) => {
+      for (const candidate of web ?? []) {
+        const rank = productRetailer(candidate.url) ? rankMatch(input, `${candidate.title ?? ""} ${candidate.description ?? ""} ${candidate.url}`, null, null) : null;
+        if (rank) candidates.set(candidate.url.split("?")[0] ?? candidate.url, { ...candidate, score: rank.score });
+      }
+    };
     add(search.data?.web);
     if (candidates.size < MAX_CANDIDATES) {
       // One narrower fallback, never a crawl; at most three product pages total.
@@ -83,7 +88,8 @@ export async function discoverProducts(input: ShoppingInput, apiKey: string, tra
     const products: RealProduct[] = [];
     let failed = false;
     // Scrape candidates in parallel: total wait is the slowest page, not the sum.
-    await Promise.all([...candidates.values()].slice(0, MAX_CANDIDATES).map(async (candidate) => {
+    // Best-ranked search results first, so exact garment types are the ones scraped.
+    await Promise.all([...candidates.values()].sort((a, b) => b.score - a.score).slice(0, MAX_CANDIDATES).map(async (candidate) => {
       const retailer = productRetailer(candidate.url);
       if (!retailer) return;
       try {

@@ -25,6 +25,7 @@ describe("shopping rules", () => {
     expect(shoppingQuery({ ...input, preference: "menswear" })).toContain("men ivory");
     expect(searchTerms({ ...input, description: "Fitted burgundy botanical-jacquard shirt" })).toBe("burgundy shirt");
     expect(searchTerms({ ...input, description: "Silver statement piece" })).toBe("Silver statement piece");
+    expect(searchTerms({ ...input, description: "Relaxed black crewneck sweater" })).toBe("black sweater");
   });
   it("ranks matching color/material above retailer preference and rejects wrong category or over-budget", () => {
     const exact = rankMatch(input, "ivory cotton poplin shirt", 85, "USD");
@@ -45,6 +46,20 @@ describe("shopping rules", () => {
     expect(rankMatch(shirt, "Burgundy jacquard button-up shirt", null, null)).not.toBeNull();
     expect(rankMatch({ ...input, description: "white t-shirt" }, "Supima white t-shirt", null, null)).not.toBeNull();
     expect(rankMatch({ ...input, description: "off-white poplin shirt" }, "off-white shirt", null, null)).not.toBeNull();
+  });
+  it("ranks the exact garment word above a related one and scrapes exact matches first", async () => {
+    const knit = { ...input, preference: "menswear" as const, description: "Relaxed black crewneck sweater" };
+    const exact = rankMatch(knit, "Black merino crewneck sweater", null, null), related = rankMatch(knit, "Black Training 90s Crewneck Sweatshirt", null, null);
+    expect(exact?.score ?? 0).toBeGreaterThan(related?.score ?? 0);
+    const item = "https://www.everlane.com/products/knit-";
+    const transport = vi.fn(async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      if (body.query) return new Response(JSON.stringify({ success: true, creditsUsed: 2, data: { web: [{ url: `${item}sweatshirt`, title: "Black crewneck sweatshirt" }, ...[1, 2, 3].map((i) => ({ url: `${item}${i}`, title: "Black crewneck sweater" }))] } }));
+      return new Response(JSON.stringify({ success: true, creditsUsed: 1, data: { metadata: { statusCode: 200, sourceURL: JSON.parse(String(init?.body)).url, "og:type": "product", "og:title": "Black crewneck sweater" } } }));
+    }) as unknown as typeof fetch;
+    await discoverProducts(knit, "test", transport);
+    const scraped = vi.mocked(transport).mock.calls.filter(([url]) => String(url).endsWith("/scrape")).map(([, init]) => JSON.parse(String(init?.body)).url);
+    expect(scraped).toHaveLength(3); expect(scraped).not.toContain(`${item}sweatshirt`);
   });
   it("skips search results whose title shows the wrong color and scrapes the rest in parallel", async () => {
     const item = "https://www.everlane.com/products/item-";
