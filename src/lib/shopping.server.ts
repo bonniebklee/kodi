@@ -56,7 +56,7 @@ export async function discoverProducts(input: ShoppingInput, apiKey: string, tra
   const retrievedAt = new Date().toISOString();
   const call = async (path: string, body: object): Promise<Reply> => {
     usage.calls++;
-    const response = await transport(`${FIRECRAWL}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(55000) });
+    const response = await transport(`${FIRECRAWL}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(25000) });
     if (!response.ok) {
       usage.complete = false;
       const error = await response.text();
@@ -89,7 +89,7 @@ export async function discoverProducts(input: ShoppingInput, apiKey: string, tra
       const retailer = productRetailer(candidate.url);
       if (!retailer) return;
       try {
-        const reply = await call("scrape", { url: candidate.url, formats: ["rawHtml"], onlyMainContent: false, timeout: 45000 });
+        const reply = await call("scrape", { url: candidate.url, formats: ["rawHtml"], onlyMainContent: false, timeout: 20000 });
         const product = reply.data ? parseProduct(input, candidate.url, reply.data) : null;
         if (product) products.push(product); else blocked.push(`${retailer.name}: no usable matching product data`);
       } catch (error) {
