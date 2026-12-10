@@ -13,10 +13,9 @@ import { DEFAULT_CODE } from "@/data/styleTypes";
 import { POSTS, type SocialPost } from "@/data/social";
 import { jasonPosts } from "@/data/jasonPosts";
 import { savedLook, feedbackPost, appendComment, bumpPost } from "@/lib/feedFlow";
-import { lookupShop } from "@/lib/shopLookup";
 import type { PresetRequest } from "@/lib/devPresets";
 import { RECENT_ITEMS, SAVED_OUTFITS, type RecentItem, type SavedOutfit } from "@/data/saved";
-import { addRecent, removeRecent, removeOutfit, hotspotPlacements } from "@/lib/saved";
+import { addRecent, removeRecent, removeOutfit } from "@/lib/saved";
 import { findShoppingProducts } from "@/lib/shopping.functions";
 import { MAX_ATTEMPTS, SHOPPING_TTL, shoppingKey, type ShoppingInput, type ShoppingRecord } from "@/lib/shopping";
 import { originalImageIdentity, styleCacheKey, generationBody, bypassStyleCache, readStyleCache, writeStyleCache } from "@/lib/styleCache";
@@ -235,9 +234,6 @@ export function PairlyProvider({ children }: { children: ReactNode }) {
       generation.current = { ...request, presentation: result.plan.presentation };
       cacheSession.current = { key, plan: result.plan, looks: [...looks] };
       setState((s) => ({ ...s, generatedLooks: looks, planning: false }));
-      // Start store lookups for the first-shown look while its images render, so "+" taps are usually instant.
-      const shown = looks[defaultConcept(state.exploreLevel)];
-      if (shown) for (const { product } of hotspotPlacements(shown.items)) void lookupShop(shoppingFn, preference, product);
       await Promise.all(looks.map((look, index) => renderLook(index, look, token)));
       running.current = false;
       await persistSession(token);

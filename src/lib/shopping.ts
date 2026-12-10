@@ -52,18 +52,17 @@ export function shoppingKey(look: GeneratedLook, item: ConceptItem, country?: st
 export function initialShoppingItems(items: ConceptItem[]) {
   return items.filter((i) => !i.owned).sort((a, b) => Number(Boolean(b.highlight)) - Number(Boolean(a.highlight))).slice(0, 2);
 }
-/** Color + garment type ("black boots"), optionally with the word before the type ("black chelsea boots"). */
-export function searchTerms(input: ShoppingInput, withModifier = false) {
+/** Just color + garment type ("burgundy shirt"); full AI descriptions are too specific for retailer search. */
+export function searchTerms(input: ShoppingInput) {
   const wanted = words(input.description);
   const color = colors.flat().find((w) => has(wanted, w));
   const type = typeWord(wanted);
-  const modifier = withModifier && type ? modifierWord(wanted, type) : undefined;
-  return type ? [color, modifier, type].filter(Boolean).join(" ") : input.description;
+  return type ? [color, type].filter(Boolean).join(" ") : input.description;
 }
-export function shoppingQuery(input: ShoppingInput, withModifier = false) {
+export function shoppingQuery(input: ShoppingInput) {
   const department = input.preference === "menswear" ? "men" : "women";
   const sites = RETAILERS.map((r) => `site:${r.domain}`).join(" OR ");
-  return `${department} ${searchTerms(input, withModifier)} ${input.role === "Shoes" ? "shoes" : ""} ${input.budget ? `under ${input.budget.maximum} ${input.budget.currency}` : ""} ${input.country ?? ""} (${sites})`;
+  return `${department} ${searchTerms(input)} ${input.role === "Shoes" ? "shoes" : ""} ${input.budget ? `under ${input.budget.maximum} ${input.budget.currency}` : ""} ${input.country ?? ""} (${sites})`;
 }
 const groups = [
   ["shirt", "blouse", "button-up", "poplin"], ["knit", "sweater", "crewneck", "jumper", "cardigan", "turtleneck"],
@@ -84,28 +83,17 @@ function typeWord(text: string): string | undefined {
   for (const w of groups.flat()) for (const m of text.matchAll(new RegExp(`\\b${w}s?\\b`, "g"))) if ((m.index ?? -1) > at) { at = m.index ?? -1; best = w; }
   return best;
 }
-/** The word right before the garment type ("chelsea" in "leather chelsea boots"); none when it is a color. */
-export function modifierWord(text: string, type: string): string | undefined {
-  const tokens = text.split(/\s+/).map((t) => t.replace(/[^\w-]/g, "")).filter(Boolean);
-  let at = -1;
-  tokens.forEach((t, i) => { if (has(t, type)) at = i; });
-  const before = at > 0 ? tokens[at - 1] : undefined;
-  return before && !colors.flat().some((c) => has(before, c)) ? before : undefined;
-}
 export function rankMatch(input: ShoppingInput, text: string, price: number | null, currency: string | null) {
   const wanted = words(input.description), actual = words(text);
   const type = typeWord(wanted);
   const category = type ? groups.find((g) => g.includes(type)) : undefined;
-  if (!type || !category || !(category.some((w) => has(actual, w)) || new RegExp(`\\w${type}s?\\b`).test(actual))) return null;
+  if (!type || !category || !category.some((w) => has(actual, w))) return null;
   if (input.preference === "menswear" && /\b(women'?s?|womenswear|ladies)\b/.test(actual)) return null;
   if (input.preference === "womenswear" && /\b(men'?s?|menswear)\b/.test(actual)) return null;
-  // Type tiers: exact word "shirt" > a word ending in it "sweatshirt" > a related word "crewneck".
-  const exact = has(actual, type), compound = !exact && new RegExp(`\\w${type}s?\\b`).test(actual);
-  let score = exact ? 18 : compound ? 14 : 10;
+  // The exact type word ranks first ("sweater"); a related word ("crewneck" on a sweatshirt) ranks lower.
+  const exact = has(actual, type);
+  let score = exact ? 18 : 10;
   const matched: string[] = [exact ? "type" : "category"];
-  // The word before the type ("chelsea" boots) outranks every type tier, so those results show first.
-  const modifier = modifierWord(wanted, type);
-  if (modifier && has(actual, modifier)) { score += 20; matched.push("style"); }
   // A requested color is required: a navy sweatshirt is not an ivory crewneck.
   const color = colors.find((g) => g.some((w) => has(wanted, w)));
   if (color && !color.some((w) => has(actual, w))) return null;

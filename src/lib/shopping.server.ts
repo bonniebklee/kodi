@@ -1,4 +1,4 @@
-import { MAX_CANDIDATES, SEARCH_LIMIT, productRetailer, rankMatch, shoppingQuery, type RealProduct, type ShoppingInput, type ShoppingResponse } from "./shopping";
+import { MAX_CANDIDATES, SEARCH_LIMIT, productRetailer, rankMatch, searchTerms, shoppingQuery, type RealProduct, type ShoppingInput, type ShoppingResponse } from "./shopping";
 
 const FIRECRAWL = "https://api.firecrawl.dev/v2";
 type Document = { html?: string; rawHtml?: string; metadata?: Record<string, unknown> };
@@ -56,7 +56,7 @@ export async function discoverProducts(input: ShoppingInput, apiKey: string, tra
   const retrievedAt = new Date().toISOString();
   const call = async (path: string, body: object): Promise<Reply> => {
     usage.calls++;
-    const response = await transport(`${FIRECRAWL}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(25000) });
+    const response = await transport(`${FIRECRAWL}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(55000) });
     if (!response.ok) {
       usage.complete = false;
       const error = await response.text();
@@ -71,15 +71,19 @@ export async function discoverProducts(input: ShoppingInput, apiKey: string, tra
   };
   try {
     const candidates = new Map<string, { url: string; title?: string; description?: string; score: number }>();
-    const country = input.country ? { country: input.country.toLowerCase() } : {};
-    // With a style word ("chelsea" boots) search both the specific and the broad query at the same time;
-    // ranking puts specific matches first and the broad results fill in when there are none.
-    const queries = [...new Set([shoppingQuery(input, true), shoppingQuery(input)])];
-    const searches = await Promise.all(queries.map((query) => call("search", { query, limit: SEARCH_LIMIT, ...country })));
+    const search = await call("search", { query: shoppingQuery(input), limit: SEARCH_LIMIT, ...(input.country ? { country: input.country.toLowerCase() } : {}) });
     // Skip results whose title/description already show the wrong category or color, before paying to scrape them.
-    for (const search of searches) for (const candidate of search.data?.web ?? []) {
-      const rank = productRetailer(candidate.url) ? rankMatch(input, `${candidate.title ?? ""} ${candidate.description ?? ""} ${candidate.url}`, null, null) : null;
-      if (rank) candidates.set(candidate.url.split("?")[0] ?? candidate.url, { ...candidate, score: rank.score });
+    const add = (web: { url: string; title?: string; description?: string }[] | undefined) => {
+      for (const candidate of web ?? []) {
+        const rank = productRetailer(candidate.url) ? rankMatch(input, `${candidate.title ?? ""} ${candidate.description ?? ""} ${candidate.url}`, null, null) : null;
+        if (rank) candidates.set(candidate.url.split("?")[0] ?? candidate.url, { ...candidate, score: rank.score });
+      }
+    };
+    add(search.data?.web);
+    if (candidates.size < MAX_CANDIDATES) {
+      // One narrower fallback, never a crawl; at most three product pages total.
+      const fallback = await call("search", { query: `${input.preference === "menswear" ? "men" : "women"} ${searchTerms(input)} ${input.budget ? `under ${input.budget.maximum} ${input.budget.currency}` : ""} ${input.country ?? ""} (site:nordstrom.com/s/ OR site:ssense.com product OR site:farfetch.com item OR site:everlane.com/products/ OR site:jcrew.com/p/ OR site:cos.com product) -inurl:buy -inurl:search -inurl:category -inurl:collections`, limit: SEARCH_LIMIT, ...(input.country ? { country: input.country.toLowerCase() } : {}) });
+      add(fallback.data?.web);
     }
     const products: RealProduct[] = [];
     let failed = false;
@@ -89,7 +93,7 @@ export async function discoverProducts(input: ShoppingInput, apiKey: string, tra
       const retailer = productRetailer(candidate.url);
       if (!retailer) return;
       try {
-        const reply = await call("scrape", { url: candidate.url, formats: ["rawHtml"], onlyMainContent: false, timeout: 20000 });
+        const reply = await call("scrape", { url: candidate.url, formats: ["rawHtml"], onlyMainContent: false, timeout: 45000 });
         const product = reply.data ? parseProduct(input, candidate.url, reply.data) : null;
         if (product) products.push(product); else blocked.push(`${retailer.name}: no usable matching product data`);
       } catch (error) {
