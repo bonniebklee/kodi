@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { initialShoppingItems, MAX_ATTEMPTS, MAX_CANDIDATES, productRetailer, rankMatch, shoppingInput, shoppingKey, shoppingQuery } from "./shopping";
+import { initialShoppingItems, MAX_ATTEMPTS, MAX_CANDIDATES, productRetailer, rankMatch, searchTerms, shoppingInput, shoppingKey, shoppingQuery } from "./shopping";
 import { discoverProducts, parseProduct } from "./shopping.server";
 import { looksFromPlan } from "./styleGeneration";
 
@@ -21,8 +21,10 @@ describe("shopping rules", () => {
   it("rejects caller URLs rather than offering unrestricted fetch", () => { expect(shoppingInput.safeParse({ ...input, description: "https://private.test/product" }).success).toBe(false); });
   it("propagates clothing preference, budget and country into query", () => {
     const query = shoppingQuery({ ...input, country: "US", budget: { maximum: 100, currency: "USD" } });
-    expect(query).toContain("women ivory cotton poplin shirt"); expect(query).toContain("under 100 USD"); expect(query).toContain("US");
+    expect(query).toContain("women ivory shirt"); expect(query).toContain("under 100 USD"); expect(query).toContain("US");
     expect(shoppingQuery({ ...input, preference: "menswear" })).toContain("men ivory");
+    expect(searchTerms({ ...input, description: "Fitted burgundy botanical-jacquard shirt" })).toBe("burgundy shirt");
+    expect(searchTerms({ ...input, description: "Silver statement piece" })).toBe("Silver statement piece");
   });
   it("ranks matching color/material above retailer preference and rejects wrong category or over-budget", () => {
     const exact = rankMatch(input, "ivory cotton poplin shirt", 85, "USD");

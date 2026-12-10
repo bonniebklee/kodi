@@ -1,4 +1,4 @@
-import { MAX_CANDIDATES, productRetailer, rankMatch, shoppingQuery, type RealProduct, type ShoppingInput, type ShoppingResponse } from "./shopping";
+import { MAX_CANDIDATES, SEARCH_LIMIT, productRetailer, rankMatch, searchTerms, shoppingQuery, type RealProduct, type ShoppingInput, type ShoppingResponse } from "./shopping";
 
 const FIRECRAWL = "https://api.firecrawl.dev/v2";
 type Document = { html?: string; rawHtml?: string; metadata?: Record<string, unknown> };
@@ -71,13 +71,13 @@ export async function discoverProducts(input: ShoppingInput, apiKey: string, tra
   };
   try {
     const candidates = new Map<string, { url: string; title?: string; description?: string }>();
-    const search = await call("search", { query: shoppingQuery(input), limit: MAX_CANDIDATES, ...(input.country ? { country: input.country.toLowerCase() } : {}) });
+    const search = await call("search", { query: shoppingQuery(input), limit: SEARCH_LIMIT, ...(input.country ? { country: input.country.toLowerCase() } : {}) });
     // Skip results whose title/description already show the wrong category or color, before paying to scrape them.
     const add = (web: { url: string; title?: string; description?: string }[] | undefined) => { for (const candidate of web ?? []) if (productRetailer(candidate.url) && candidates.size < MAX_CANDIDATES && rankMatch(input, `${candidate.title ?? ""} ${candidate.description ?? ""} ${candidate.url}`, null, null)) candidates.set(candidate.url.split("?")[0] ?? candidate.url, candidate); };
     add(search.data?.web);
     if (candidates.size < MAX_CANDIDATES) {
       // One narrower fallback, never a crawl; at most three product pages total.
-      const fallback = await call("search", { query: `${input.preference === "menswear" ? "men" : "women"} ${input.description} ${input.budget ? `under ${input.budget.maximum} ${input.budget.currency}` : ""} ${input.country ?? ""} (site:nordstrom.com/s/ OR site:ssense.com product OR site:farfetch.com item OR site:everlane.com/products/ OR site:jcrew.com/p/ OR site:cos.com product) -inurl:buy -inurl:search -inurl:category -inurl:collections`, limit: MAX_CANDIDATES - candidates.size, ...(input.country ? { country: input.country.toLowerCase() } : {}) });
+      const fallback = await call("search", { query: `${input.preference === "menswear" ? "men" : "women"} ${searchTerms(input)} ${input.budget ? `under ${input.budget.maximum} ${input.budget.currency}` : ""} ${input.country ?? ""} (site:nordstrom.com/s/ OR site:ssense.com product OR site:farfetch.com item OR site:everlane.com/products/ OR site:jcrew.com/p/ OR site:cos.com product) -inurl:buy -inurl:search -inurl:category -inurl:collections`, limit: SEARCH_LIMIT, ...(input.country ? { country: input.country.toLowerCase() } : {}) });
       add(fallback.data?.web);
     }
     const products: RealProduct[] = [];

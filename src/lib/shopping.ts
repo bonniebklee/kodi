@@ -3,6 +3,8 @@ import type { ConceptItem } from "@/data/moodboards";
 import type { GeneratedLook } from "./styleGeneration";
 
 export const MAX_CANDIDATES = 3;
+/** Search results to read per query; only MAX_CANDIDATES of them are scraped. */
+export const SEARCH_LIMIT = 10;
 export const MAX_ATTEMPTS = 2;
 export const SHOPPING_TTL = 30 * 60 * 1000;
 export const RETAILERS = [
@@ -50,10 +52,17 @@ export function shoppingKey(look: GeneratedLook, item: ConceptItem, country?: st
 export function initialShoppingItems(items: ConceptItem[]) {
   return items.filter((i) => !i.owned).sort((a, b) => Number(Boolean(b.highlight)) - Number(Boolean(a.highlight))).slice(0, 2);
 }
+/** Just color + garment type ("burgundy shirt"); full AI descriptions are too specific for retailer search. */
+export function searchTerms(input: ShoppingInput) {
+  const wanted = input.description.toLowerCase();
+  const color = colors.flat().find((w) => has(wanted, w));
+  const type = groups.flat().find((w) => has(wanted, w));
+  return type ? [color, type].filter(Boolean).join(" ") : input.description;
+}
 export function shoppingQuery(input: ShoppingInput) {
   const department = input.preference === "menswear" ? "men" : "women";
   const sites = RETAILERS.map((r) => `site:${r.domain}`).join(" OR ");
-  return `${department} ${input.description} ${input.role === "Shoes" ? "shoes" : ""} ${input.budget ? `under ${input.budget.maximum} ${input.budget.currency}` : ""} ${input.country ?? ""} (${sites})`;
+  return `${department} ${searchTerms(input)} ${input.role === "Shoes" ? "shoes" : ""} ${input.budget ? `under ${input.budget.maximum} ${input.budget.currency}` : ""} ${input.country ?? ""} (${sites})`;
 }
 const groups = [
   ["shirt", "blouse", "button-up", "poplin"], ["knit", "sweater", "crewneck", "jumper", "cardigan", "turtleneck"],
@@ -61,7 +70,7 @@ const groups = [
   ["flats", "ballerina", "ballet"], ["loafers", "loafer"], ["sneakers", "trainers", "sneaker"], ["boots", "boot"],
   ["sandals", "sandal"], ["belt"], ["scarf"], ["bag", "tote"], ["jewelry", "necklace", "earrings"],
 ];
-const colors = [["ivory", "cream", "off-white", "ecru"], ["black"], ["white"], ["grey", "gray", "charcoal"], ["navy"], ["blue"], ["brown", "tan", "camel"], ["green"], ["red", "burgundy"], ["pink"]];
+const colors = [["ivory", "cream", "off-white", "ecru"], ["black"], ["white"], ["grey", "gray", "charcoal"], ["navy"], ["blue"], ["brown", "tan", "camel"], ["green"], ["red", "burgundy", "wine", "maroon", "oxblood"], ["pink"]];
 const materials = ["cotton", "poplin", "wool", "cashmere", "linen", "leather", "suede", "silk", "denim"];
 const shapes = ["wide", "straight", "slim", "fitted", "relaxed", "pointed", "cropped", "pleated", "ribbed"];
 // Whole words (plural allowed) so "tailored" never reads as "red" or "bootcut" as "boot".
