@@ -153,7 +153,7 @@ describe("Style loading", () => {
     act(() => result.current.setStylePreference("menswear"));
     act(() => result.current.setUploadedItem({ image: "garment", category: "coat", attributes: [], source: "upload" }));
     act(() => result.current.findMatches());
-    await waitFor(() => expect(mocks.shopping).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.shopping).toHaveBeenCalledTimes(2)); // one piece at a time
     expect(mocks.shopping.mock.calls.map(([arg]) => arg.data.description).sort()).toEqual(["Loafers", "Trousers"]);
   });
   it("shopping errors and no-match keep moodboards and bound retry to two attempts", async () => {

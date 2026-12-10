@@ -28,7 +28,7 @@ export function ShoppingSection({ look }: { look: GeneratedLook }) {
   const [alternatives, setAlternatives] = useState<Record<string, boolean>>({});
   const known = budgetKnown;
   const budgetParam = shoppingBudget(budget, known);
-  const inRange = (p: RealProduct) => priceInBudget(p.price, p.currency, budget, known);
+  const inRange = (p: RealProduct) => p.retailer === "Google Shopping" || priceInBudget(p.price, p.currency, budget, known);
   const initial = initialShoppingItems(look.items);
   const keyFor = (item: ConceptItem) => shoppingKey(look, item, undefined, budgetParam);
   const loading = initial.some((item) => shopping?.[keyFor(item)]?.status === "loading");

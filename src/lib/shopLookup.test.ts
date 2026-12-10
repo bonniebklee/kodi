@@ -19,4 +19,10 @@ describe("lookupShop", () => {
     expect(await lookupShop(ok, "menswear", product)).toEqual({ error: "No store match for this piece yet." });
     expect(ok).toHaveBeenCalledTimes(1);
   });
+  it("does not cache the Google Shopping fallback, so the next tap retries the stores", async () => {
+    const google = { ...hit, retailer: "Google Shopping", price: null, currency: null };
+    const shopFn = vi.fn(async () => ({ status: "success" as const, products: [google], usage: { credits: 0, calls: 1, complete: false }, blocked: [], retrievedAt: "" }));
+    await lookupShop(shopFn, "menswear", product); await lookupShop(shopFn, "menswear", product);
+    expect(shopFn).toHaveBeenCalledTimes(2);
+  });
 });

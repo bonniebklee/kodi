@@ -36,7 +36,8 @@ export function lookupShop(shopFn: ShopFn, pref: "menswear" | "womenswear", prod
   const request = Promise.resolve().then(() => shopFn({ data: { role: product.role as ShoppingInput["role"], description: product.name, preference: pref } }))
     .then((r): ShopHit => {
       const hit = r.status === "success" && r.products[0] ? r.products[0] : null;
-      if (hit) writeShopCache(pref, product, hit);
+      // The Google Shopping fallback is not cached, so the next tap tries the stores again.
+      if (hit && hit.retailer !== "Google Shopping") writeShopCache(pref, product, hit);
       return hit ?? { error: r.error ?? "No store match for this piece yet." };
     })
     .catch((): ShopHit => ({ error: "Shopping connection interrupted." }))

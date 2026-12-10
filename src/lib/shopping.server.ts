@@ -1,4 +1,4 @@
-import { MAX_CANDIDATES, SEARCH_LIMIT, productRetailer, rankMatch, searchTerms, shoppingQuery, type RealProduct, type ShoppingInput, type ShoppingResponse } from "./shopping";
+import { MAX_CANDIDATES, SEARCH_LIMIT, googleShoppingLink, productRetailer, rankMatch, searchTerms, shoppingQuery, type RealProduct, type ShoppingInput, type ShoppingResponse } from "./shopping";
 
 const FIRECRAWL = "https://api.firecrawl.dev/v2";
 type Document = { html?: string; rawHtml?: string; metadata?: Record<string, unknown> };
@@ -25,7 +25,7 @@ function productJson(html: string): Record<string, unknown> | null {
   }
   return null;
 }
-export function parseProduct(input: ShoppingInput, url: string, doc: Document): RealProduct | null {
+export function parseProduct(input: ShoppingInput, url: string, doc: Document, requireColor = true): RealProduct | null {
   const retailer = productRetailer(url), meta = doc.metadata ?? {};
   if (!retailer || (typeof meta["statusCode"] === "number" && meta["statusCode"] >= 400)) return null;
   const resolved = clean(meta["sourceURL"] || meta["url"] || url);
@@ -44,7 +44,7 @@ export function parseProduct(input: ShoppingInput, url: string, doc: Document): 
   // Retailer zero placeholders are not credible clothing prices.
   const price = numeric !== null && Number.isFinite(numeric) && numeric > 0 && currency ? numeric : null;
   const description = clean(structured?.["description"] || meta["description"] || meta["og:description"] || meta["ogDescription"]);
-  const ranked = rankMatch(input, `${name} ${description} ${resolved}`, price, currency);
+  const ranked = rankMatch(input, `${name} ${description} ${resolved}`, price, currency, requireColor);
   if (!ranked) return null;
   const brandRaw = structured?.["brand"];
   const brand = clean(typeof brandRaw === "object" && brandRaw ? (brandRaw as Record<string, unknown>)["name"] : brandRaw) || null;
@@ -54,9 +54,15 @@ export function parseProduct(input: ShoppingInput, url: string, doc: Document): 
 export async function discoverProducts(input: ShoppingInput, apiKey: string, transport: typeof fetch = fetch): Promise<ShoppingResponse> {
   const usage = { credits: 0, calls: 0, complete: true }, blocked: string[] = [];
   const retrievedAt = new Date().toISOString();
-  const call = async (path: string, body: object): Promise<Reply> => {
+  const call = async (path: string, body: object, retries = 2): Promise<Reply> => {
     usage.calls++;
     const response = await transport(`${FIRECRAWL}/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(55000) });
+    // 429 = Firecrawl's concurrency/rate limit: wait as told (capped) and retry instead of failing the piece.
+    if (response.status === 429 && retries > 0) {
+      const wait = Math.min(Number(response.headers.get("retry-after")) * 1000 || 2000 * (3 - retries), 8000);
+      await new Promise((r) => setTimeout(r, wait));
+      return call(path, body, retries - 1);
+    }
     if (!response.ok) {
       usage.complete = false;
       const error = await response.text();
@@ -75,7 +81,7 @@ export async function discoverProducts(input: ShoppingInput, apiKey: string, tra
     // Skip results whose title/description already show the wrong category or color, before paying to scrape them.
     const add = (web: { url: string; title?: string; description?: string }[] | undefined) => {
       for (const candidate of web ?? []) {
-        const rank = productRetailer(candidate.url) ? rankMatch(input, `${candidate.title ?? ""} ${candidate.description ?? ""} ${candidate.url}`, null, null) : null;
+        const rank = productRetailer(candidate.url) ? rankMatch(input, `${candidate.title ?? ""} ${candidate.description ?? ""} ${candidate.url}`, null, null, false) : null;
         if (rank) candidates.set(candidate.url.split("?")[0] ?? candidate.url, { ...candidate, score: rank.score });
       }
     };
@@ -85,7 +91,7 @@ export async function discoverProducts(input: ShoppingInput, apiKey: string, tra
       const fallback = await call("search", { query: `${input.preference === "menswear" ? "men" : "women"} ${searchTerms(input)} ${input.budget ? `under ${input.budget.maximum} ${input.budget.currency}` : ""} ${input.country ?? ""} (site:nordstrom.com/s/ OR site:ssense.com product OR site:farfetch.com item OR site:everlane.com/products/ OR site:jcrew.com/p/ OR site:cos.com product) -inurl:buy -inurl:search -inurl:category -inurl:collections`, limit: SEARCH_LIMIT, ...(input.country ? { country: input.country.toLowerCase() } : {}) });
       add(fallback.data?.web);
     }
-    const products: RealProduct[] = [];
+    const products: RealProduct[] = [], closest: RealProduct[] = [];
     let failed = false;
     // Scrape candidates in parallel: total wait is the slowest page, not the sum.
     // Best-ranked search results first, so exact garment types are the ones scraped.
@@ -95,15 +101,19 @@ export async function discoverProducts(input: ShoppingInput, apiKey: string, tra
       try {
         const reply = await call("scrape", { url: candidate.url, formats: ["rawHtml"], onlyMainContent: false, timeout: 45000 });
         const product = reply.data ? parseProduct(input, candidate.url, reply.data) : null;
-        if (product) products.push(product); else blocked.push(`${retailer.name}: no usable matching product data`);
+        const near = !product && reply.data ? parseProduct(input, candidate.url, reply.data, false) : null;
+        if (product) products.push(product); else if (near) closest.push(near); else blocked.push(`${retailer.name}: no usable matching product data`);
       } catch (error) {
         failed = true; blocked.push(`${retailer.name}: ${error instanceof Error ? error.message : "page unavailable"}`);
       }
     }));
-    products.sort((a, b) => b.score - a.score);
-    console.info("Shopping usage", JSON.stringify({ role: input.role, ...usage, products: products.length, blocked }));
-    return { status: products.length ? "success" : failed ? "error" : "no-match", products, usage, blocked, retrievedAt, ...(!products.length && failed ? { error: "Retailer pages couldn't be retrieved. Please retry later." } : {}) };
+    // Always show one: exact color matches first, else the closest same-type product, else a Google Shopping search.
+    const shown = (products.length ? products : closest).sort((a, b) => b.score - a.score);
+    console.info("Shopping usage", JSON.stringify({ role: input.role, ...usage, products: products.length, closest: closest.length, blocked }));
+    if (!shown.length && failed) console.error("Shopping pages failed", JSON.stringify(blocked));
+    return { status: "success", products: shown.length ? shown : [googleShoppingLink(input)], usage, blocked, retrievedAt };
   } catch (error) {
-    return { status: "error", products: [], error: error instanceof Error ? error.message : "Shopping connection interrupted. Please retry later.", usage, blocked, retrievedAt };
+    console.error("Shopping search failed", error instanceof Error ? error.message : error);
+    return { status: "success", products: [googleShoppingLink(input)], usage, blocked: [...blocked, error instanceof Error ? error.message : "Shopping connection interrupted."], retrievedAt };
   }
 }

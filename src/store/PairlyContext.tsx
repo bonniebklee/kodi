@@ -237,7 +237,8 @@ export function PairlyProvider({ children }: { children: ReactNode }) {
       setState((s) => ({ ...s, generatedLooks: looks, planning: false }));
       // Start store lookups for the first-shown look while its images render, so "+" taps are usually instant.
       const shown = looks[defaultConcept(state.exploreLevel)];
-      if (shown) for (const { product } of hotspotPlacements(shown.items)) void lookupShop(shoppingFn, preference, product);
+      // One piece at a time: parallel lookups hit Firecrawl's concurrency limit (429).
+      if (shown) void hotspotPlacements(shown.items).reduce((chain, { product }) => chain.then(() => lookupShop(shoppingFn, preference, product)).then(() => undefined), Promise.resolve());
       await Promise.all(looks.map((look, index) => renderLook(index, look, token)));
       running.current = false;
       await persistSession(token);

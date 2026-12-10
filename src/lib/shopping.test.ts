@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { initialShoppingItems, MAX_ATTEMPTS, MAX_CANDIDATES, productRetailer, rankMatch, searchTerms, shoppingInput, shoppingKey, shoppingQuery } from "./shopping";
+import { initialShoppingItems, ITEM_COLORS, ITEM_TYPES, MAX_ATTEMPTS, MAX_CANDIDATES, productRetailer, rankMatch, searchTerms, shoppingInput, shoppingKey, shoppingQuery } from "./shopping";
 import { discoverProducts, parseProduct } from "./shopping.server";
 import { looksFromPlan } from "./styleGeneration";
 
@@ -93,14 +93,41 @@ describe("shopping rules", () => {
     expect(shoppingKey(look, item)).not.toBe(shoppingKey(look, item, "GB"));
     expect(shoppingKey(look, item)).not.toBe(shoppingKey(look, item, undefined, { maximum: 50, currency: "USD" }));
   });
-  it("returns no-match without demo substitution", async () => {
+  it("falls back to a Google Shopping search when no store page matches", async () => {
     const transport = vi.fn(async () => new Response(JSON.stringify({ success: true, creditsUsed: 2, data: { web: [] } }))) as unknown as typeof fetch;
     const result = await discoverProducts(input, "test", transport);
-    expect(result.status).toBe("no-match"); expect(result.products).toEqual([]); expect(result.usage.calls).toBe(2);
+    expect(result.status).toBe("success"); expect(result.usage.calls).toBe(2);
+    expect(result.products).toHaveLength(1);
+    expect(result.products[0]).toMatchObject({ retailer: "Google Shopping", price: null, image: null });
+    expect(result.products[0]?.url).toContain("google.com/search?tbm=shop&q=women's%20ivory%20shirt");
   });
-  it("returns honest service error and usage without products", async () => {
+  it("shows the closest same-type product when none matches the color", async () => {
+    const transport = vi.fn(async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      const blue = "https://www.everlane.com/products/womens-poplin-shirt-blue";
+      if (body.query) return new Response(JSON.stringify({ success: true, creditsUsed: 2, data: { web: [{ url: blue, title: "Poplin shirt" }] } }));
+      return new Response(JSON.stringify({ success: true, creditsUsed: 1, data: { metadata: { ...doc.metadata, sourceURL: blue, "og:title": "Women's Blue Cotton Poplin Shirt" } } }));
+    }) as unknown as typeof fetch;
+    const result = await discoverProducts(input, "test", transport);
+    expect(result.products[0]?.name).toBe("Women's Blue Cotton Poplin Shirt");
+  });
+  it("retries Firecrawl's 429 rate limit instead of failing the piece", async () => {
+    let first = true;
+    const transport = vi.fn(async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      if (first) { first = false; return new Response("Too many requests", { status: 429, headers: { "retry-after": "0.01" } }); }
+      return new Response(JSON.stringify(body.query ? { success: true, creditsUsed: 2, data: { web: [{ url: productUrl }] } } : { success: true, creditsUsed: 1, data: doc }));
+    }) as unknown as typeof fetch;
+    const result = await discoverProducts(input, "test", transport);
+    expect(result.products[0]?.retailer).toBe("Everlane");
+  });
+  it("every color and type the stylist may use is understood by search", () => {
+    for (const type of ITEM_TYPES) expect(rankMatch({ ...input, description: `black ${type}` }, `black ${type}`, null, null), type).not.toBeNull();
+    for (const color of ITEM_COLORS) expect(searchTerms({ ...input, description: `${color} shirt` }), color).toBe(`${color} shirt`);
+  });
+  it("records a service error and still offers a Google Shopping search", async () => {
     const result = await discoverProducts(input, "test", async () => new Response("Credit limit reached", { status: 403 }));
-    expect(result.status).toBe("error"); expect(result.products).toEqual([]); expect(result.error).toContain("403"); expect(result.usage.complete).toBe(false);
+    expect(result.products[0]?.retailer).toBe("Google Shopping"); expect(result.blocked.join(" ")).toContain("403"); expect(result.usage.complete).toBe(false);
   });
   it("scrapes no more than three candidate pages and records actual usage", async () => {
     const transport = vi.fn(async (_url, init) => {

@@ -65,12 +65,21 @@ export function shoppingQuery(input: ShoppingInput) {
   return `${department} ${searchTerms(input)} ${input.role === "Shoes" ? "shoes" : ""} ${input.budget ? `under ${input.budget.maximum} ${input.budget.currency}` : ""} ${input.country ?? ""} (${sites})`;
 }
 const groups = [
-  ["shirt", "blouse", "button-up", "poplin"], ["knit", "sweater", "crewneck", "jumper", "cardigan", "turtleneck"],
-  ["hoodie", "hooded", "sweatshirt"], ["tee", "t-shirt"], ["trousers", "pants", "chinos"], ["jeans", "denim"], ["skirt"], ["shorts"],
-  ["flats", "ballerina", "ballet"], ["loafers", "loafer"], ["sneakers", "trainers", "sneaker"], ["boots", "boot"],
-  ["sandals", "sandal"], ["belt"], ["scarf"], ["bag", "tote"], ["jewelry", "necklace", "earrings"],
+  ["shirt", "blouse", "button-up", "poplin"], ["polo"], ["knit", "sweater", "crewneck", "jumper", "cardigan", "turtleneck"],
+  ["hoodie", "hooded", "sweatshirt"], ["tee", "t-shirt"], ["jacket", "blazer", "bomber"], ["coat", "overcoat", "trench"],
+  ["trousers", "pants", "chinos"], ["jeans", "denim"], ["skirt"], ["shorts"], ["dress"],
+  ["flats", "ballerina", "ballet"], ["loafers", "loafer"], ["sneakers", "trainers", "sneaker"], ["boots", "boot"], ["derbies", "derby"],
+  ["sandals", "sandal"], ["belt"], ["scarf"], ["bag", "tote"], ["watch"], ["jewelry", "necklace", "earrings", "bracelet", "ring"],
 ];
-const colors = [["ivory", "cream", "off-white", "ecru"], ["black"], ["white"], ["grey", "gray", "charcoal"], ["navy"], ["blue"], ["brown", "tan", "camel"], ["green"], ["red", "burgundy", "wine", "maroon", "oxblood"], ["pink"]];
+const colors = [["ivory", "cream", "off-white", "ecru"], ["beige", "khaki", "sand"], ["black"], ["white"], ["grey", "gray", "charcoal"], ["navy"], ["blue"], ["brown", "tan", "camel"], ["green", "olive"], ["red", "burgundy", "wine", "maroon", "oxblood"], ["pink"], ["yellow"], ["purple"], ["orange"], ["silver"], ["gold"]];
+/** Plain names the stylist must use for items, so every item name is searchable ("green turtleneck"). */
+export const ITEM_COLORS = ["black", "white", "ivory", "cream", "beige", "khaki", "grey", "charcoal", "navy", "blue", "brown", "tan", "camel", "green", "olive", "red", "burgundy", "pink", "yellow", "purple", "orange", "silver", "gold"];
+export const ITEM_TYPES = ["shirt", "polo", "t-shirt", "sweater", "cardigan", "turtleneck", "hoodie", "sweatshirt", "jacket", "blazer", "coat", "trousers", "chinos", "jeans", "shorts", "skirt", "dress", "loafers", "sneakers", "boots", "derbies", "sandals", "flats", "belt", "scarf", "bag", "watch", "necklace", "bracelet", "ring"];
+/** Last-resort pick: a Google Shopping search for the piece, so a lookup never ends empty. */
+export function googleShoppingLink(input: ShoppingInput): RealProduct {
+  const q = `${input.preference === "menswear" ? "men's" : "women's"} ${searchTerms(input)}`;
+  return { name: input.description, brand: null, retailer: "Google Shopping", image: null, price: null, currency: null, url: `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(q)}`, retrievedAt: new Date().toISOString(), role: input.role, explanation: "Search results for this piece", score: 0 };
+}
 const materials = ["cotton", "poplin", "wool", "cashmere", "linen", "leather", "suede", "silk", "denim"];
 const shapes = ["wide", "straight", "slim", "fitted", "relaxed", "pointed", "cropped", "pleated", "ribbed"];
 // Whole words (plural allowed) so "tailored" never reads as "red" or "bootcut" as "boot".
@@ -83,7 +92,7 @@ function typeWord(text: string): string | undefined {
   for (const w of groups.flat()) for (const m of text.matchAll(new RegExp(`\\b${w}s?\\b`, "g"))) if ((m.index ?? -1) > at) { at = m.index ?? -1; best = w; }
   return best;
 }
-export function rankMatch(input: ShoppingInput, text: string, price: number | null, currency: string | null) {
+export function rankMatch(input: ShoppingInput, text: string, price: number | null, currency: string | null, requireColor = true) {
   const wanted = words(input.description), actual = words(text);
   const type = typeWord(wanted);
   const category = type ? groups.find((g) => g.includes(type)) : undefined;
@@ -94,10 +103,11 @@ export function rankMatch(input: ShoppingInput, text: string, price: number | nu
   const exact = has(actual, type);
   let score = exact ? 18 : 10;
   const matched: string[] = [exact ? "type" : "category"];
-  // A requested color is required: a navy sweatshirt is not an ivory crewneck.
+  // A requested color is required unless relaxed for the "always show one" fallback; a match ranks higher either way.
   const color = colors.find((g) => g.some((w) => has(wanted, w)));
-  if (color && !color.some((w) => has(actual, w))) return null;
-  if (color) { score += 6; matched.push("color"); }
+  const colorOk = !color || color.some((w) => has(actual, w));
+  if (!colorOk && requireColor) return null;
+  if (color && colorOk) { score += 6; matched.push("color"); }
   for (const [words, weight, label] of [[materials, 3, "material"], [shapes, 4, "silhouette"]] as const) {
     const requested = words.filter((w) => wanted.includes(w));
     if (requested.some((w) => actual.includes(w))) { score += weight; matched.push(label); }
