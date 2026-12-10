@@ -61,21 +61,21 @@ describe("shopping rules", () => {
     const scraped = vi.mocked(transport).mock.calls.filter(([url]) => String(url).endsWith("/scrape")).map(([, init]) => JSON.parse(String(init?.body)).url);
     expect(scraped).toHaveLength(3); expect(scraped).not.toContain(`${item}sweatshirt`);
   });
-  it("skips search results whose title shows the wrong color and scrapes the rest in parallel", async () => {
+  it("ranks wrong-color search results last and scrapes the best three in parallel", async () => {
     const item = "https://www.everlane.com/products/item-";
     let open = 0, peak = 0;
     const transport = vi.fn(async (_url, init) => {
       const body = JSON.parse(String(init?.body));
-      if (body.query) return new Response(JSON.stringify({ success: true, creditsUsed: 2, data: { web: [{ url: `${item}a`, title: "Navy poplin shirt" }, { url: `${item}b`, title: "Ivory poplin shirt" }, { url: `${item}c`, title: "Ecru poplin shirt" }] } }));
+      if (body.query) return new Response(JSON.stringify({ success: true, creditsUsed: 2, data: { web: [{ url: `${item}a`, title: "Navy poplin shirt" }, { url: `${item}b`, title: "Ivory poplin shirt" }, { url: `${item}c`, title: "Ecru poplin shirt" }, { url: `${item}d`, title: "Ivory cotton poplin shirt" }] } }));
       open++; peak = Math.max(peak, open); await new Promise((r) => setTimeout(r, 10)); open--;
       return new Response(JSON.stringify({ success: true, creditsUsed: 1, data: doc }));
     }) as unknown as typeof fetch;
     const result = await discoverProducts(input, "test", transport);
     const scraped = vi.mocked(transport).mock.calls.filter(([url]) => String(url).endsWith("/scrape")).map(([, init]) => JSON.parse(String(init?.body)).url);
     expect(scraped).not.toContain(`${item}a`);
-    expect(scraped).toHaveLength(2);
-    expect(peak).toBe(2);
-    expect(result.products).toHaveLength(2);
+    expect(scraped).toHaveLength(3);
+    expect(peak).toBe(3);
+    expect(result.products).toHaveLength(3);
   });
   it("retains verified page fields together and never invents unknown prices", () => {
     expect(parseProduct(input, productUrl, doc)).toMatchObject({ name: "Women's Ivory Cotton Poplin Shirt", price: 85, currency: "USD", role: "Inner layer", url: productUrl, image: doc.metadata["og:image:secure_url"] });
