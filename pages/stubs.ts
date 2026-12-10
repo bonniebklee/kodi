@@ -1,8 +1,7 @@
 // Static prototype: no server, so "AI" answers come from results that were already generated once.
 // planStyle picks one of three saved sets; renderStyleLook returns that set's saved image.
 // Womenswear: real women's outfit photos along the Safe / One step up / Bold ladder (see womenSet).
-// Menswear: only the Oxford/shirt sample has a saved set here; Jason's Set A/B load earlier by exact photo hash.
-import { demoSetLooks } from "@/data/demoSets";
+// Menswear: only the Oxford/shirt sample has a saved set here.
 import { WOMEN_LOOKS, pexels } from "@/data/womenLooks";
 import { axisShifts, closestAxis } from "@/lib/styleGeneration";
 import type { StyleTypeCode } from "@/data/styleTypes";
@@ -27,26 +26,14 @@ const OXFORD: CachedSet = {
   ],
 };
 
-function fromDemoSet(id: "set-a" | "set-b"): CachedSet {
-  return {
-    id,
-    presentation: "Same model, studio and light.",
-    looks: demoSetLooks(id).map((look) => ({
-      tier: look.tier, shift: "", name: look.name, explanation: look.explanation, styling: "", image: look.image ?? "",
-      items: look.items.filter((item) => item.role !== "Your piece").map((item, i) => ({ role: item.role as Role, name: item.name, highlight: i < 2 })),
-    })),
-  };
-}
-const SETS: CachedSet[] = [OXFORD, fromDemoSet("set-a"), fromDemoSet("set-b")];
+const SETS: CachedSet[] = [OXFORD];
 
 function fingerprint(text: string): number {
   let h = 0;
   for (let i = 0; i < text.length; i += 97) h = (h * 31 + text.charCodeAt(i)) >>> 0;
   return h;
 }
-// Jason's two pieces never reach this stub: the app routes them to their fixed avatar sets by
-// exact photo hash before planning. For menswear only the Oxford sample has saved looks; every other
-// piece (other samples, any upload) must NOT borrow Jason's Set A/B avatars, so it reports none.
+// For menswear only the Oxford sample has saved looks; every other piece reports none.
 function pickSet(data: { category: string; name: string }): CachedSet | undefined {
   if (/oxford/i.test(data.name) || data.category === "shirt") return SETS[0];
   return undefined;
@@ -95,7 +82,7 @@ export async function planStyle({ data }: { data: { category: string; name: stri
   let set: CachedSet | undefined;
   if (data.preference === "womenswear") { set = womenSet(data); dynamicSets.set(set.id, set); }
   else set = pickSet(data);
-  if (!set) return { ok: false as const, error: "This prototype only has saved looks for the Oxford shirt and Jason's demo pieces. Other pieces are styled live in the full app." };
+  if (!set) return { ok: false as const, error: "This prototype only has saved looks for the Oxford shirt. Other pieces are styled live in the full app." };
   return { ok: true as const, plan: { presentation: set.presentation, looks: set.looks.map(({ image: _image, ...look }, index) => ({ ...look, styling: `proto:${set.id}:${index}` })) } };
 }
 export async function renderStyleLook({ data }: { data: { styling: string } }) {
