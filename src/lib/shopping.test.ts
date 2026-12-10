@@ -26,6 +26,8 @@ describe("shopping rules", () => {
     expect(searchTerms({ ...input, description: "Fitted burgundy botanical-jacquard shirt" })).toBe("burgundy shirt");
     expect(searchTerms({ ...input, description: "Silver statement piece" })).toBe("Silver statement piece");
     expect(searchTerms({ ...input, description: "Relaxed black crewneck sweater" })).toBe("black sweater");
+    expect(searchTerms({ ...input, description: "Black leather chelsea boots" }, true)).toBe("black chelsea boots");
+    expect(searchTerms({ ...input, description: "Polished black boots" }, true)).toBe("black boots"); // the word before is a color
   });
   it("ranks matching color/material above retailer preference and rejects wrong category or over-budget", () => {
     const exact = rankMatch(input, "ivory cotton poplin shirt", 85, "USD");
@@ -60,6 +62,35 @@ describe("shopping rules", () => {
     await discoverProducts(knit, "test", transport);
     const scraped = vi.mocked(transport).mock.calls.filter(([url]) => String(url).endsWith("/scrape")).map(([, init]) => JSON.parse(String(init?.body)).url);
     expect(scraped).toHaveLength(3); expect(scraped).not.toContain(`${item}sweatshirt`);
+  });
+  it("ranks exact word > compound word > related word, and the style word above all", () => {
+    const shirt = { ...input, preference: "menswear" as const, description: "burgundy shirt" };
+    const exact = rankMatch(shirt, "Burgundy shirt", null, null)?.score ?? 0;
+    const compound = rankMatch(shirt, "Burgundy sweatshirt", null, null)?.score ?? 0;
+    const related = rankMatch(shirt, "Burgundy poplin blouse", null, null)?.score ?? 0;
+    expect(exact).toBeGreaterThan(compound); expect(compound).toBeGreaterThan(related); expect(related).toBeGreaterThan(0);
+    const boots = { ...input, role: "Shoes" as const, preference: "menswear" as const, description: "Black leather chelsea boots" };
+    expect(rankMatch(boots, "Black suede chelsea boot", null, null)?.score ?? 0).toBeGreaterThan(rankMatch(boots, "Black leather rider boots", null, null)?.score ?? 0);
+    expect(rankMatch(boots, "Black leather rider boots", null, null)).not.toBeNull(); // shown only when no chelsea result
+  });
+  it("searches the specific and broad queries in parallel and scrapes style matches first", async () => {
+    const boots = { ...input, role: "Shoes" as const, preference: "menswear" as const, description: "Black leather chelsea boots" };
+    const item = "https://www.jcrew.com/p/boot-";
+    const queries: string[] = [];
+    const transport = vi.fn(async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      if (body.query) {
+        queries.push(body.query);
+        const web = body.query.includes("chelsea") ? [{ url: `${item}chelsea`, title: "Black chelsea boot" }] : [1, 2, 3].map((i) => ({ url: `${item}rider${i}`, title: "Black rider boots" }));
+        return new Response(JSON.stringify({ success: true, creditsUsed: 2, data: { web } }));
+      }
+      return new Response(JSON.stringify({ success: true, creditsUsed: 1, data: { metadata: { statusCode: 200, sourceURL: body.url, "og:type": "product", "og:title": body.url.includes("chelsea") ? "Black chelsea boot" : "Black rider boots" } } }));
+    }) as unknown as typeof fetch;
+    const result = await discoverProducts(boots, "test", transport);
+    expect(queries).toHaveLength(2);
+    expect(queries.some((q) => q.includes("black chelsea boots"))).toBe(true);
+    expect(result.products[0]?.name).toBe("Black chelsea boot");
+    expect(result.products).toHaveLength(3);
   });
   it("skips search results whose title shows the wrong color and scrapes the rest in parallel", async () => {
     const item = "https://www.everlane.com/products/item-";
@@ -108,6 +139,6 @@ describe("shopping rules", () => {
       return new Response(JSON.stringify(body.query ? { success: true, creditsUsed: 2, data: { web: Array.from({ length: 6 }, (_, i) => ({ url: `${productUrl}-${i}` })) } } : { success: true, creditsUsed: 1, data: doc }));
     }) as unknown as typeof fetch;
     const result = await discoverProducts(input, "test", transport);
-    expect(result.products).toHaveLength(3); expect(result.usage).toEqual({ credits: 5, calls: 4, complete: true });
+    expect(result.products).toHaveLength(3); expect(result.usage).toEqual({ credits: 7, calls: 5, complete: true }); // specific + broad search, 3 scrapes
   });
 });
