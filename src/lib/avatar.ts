@@ -1,4 +1,5 @@
-import avatar from "@/assets/presets/a1.jpg";
+// Inlined as a data URL so the server never fetches its own (possibly SSO-protected) deployment.
+import avatar from "@/assets/presets/a1.jpg?inline";
 
 export const AVATAR_REFERENCE = avatar;
 export const AVATAR_VERSION = "faceless-matte-grey-v1";
